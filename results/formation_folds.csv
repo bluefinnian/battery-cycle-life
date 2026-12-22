@@ -1,0 +1,6 @@
+fold,chosen,cells,predicted,Elastic net,Gaussian process,Gradient boosting,constant
+0,Gradient boosting,39,9.033,10.573,11.349,9.033,17.381
+1,Gradient boosting,36,8.508,9.808,9.303,8.508,16.641
+2,Gradient boosting,35,10.819,11.123,14.089,10.819,20.172
+3,Gradient boosting,34,13.813,12.468,13.924,13.813,17.409
+4,Gradient boosting,34,10.399,11.115,17.877,10.399,19.969

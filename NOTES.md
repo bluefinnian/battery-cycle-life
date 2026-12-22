@@ -240,3 +240,11 @@ was still good (Spearman 0.89). Files: `results/unseen_predictions.csv`, `unseen
 On the first dataset the jackknife+ intervals are narrower than the split-conformal ones, but held
 39 of 43 primary and 32 of 40 secondary cells (80%), so they are not an improvement there.
 Anything below that explains or corrects this failure is post-hoc and does not replace it.
+
+**Electrode design sweep, fixed before running it.** 96 Latin hypercube designs plus the
+reference, seed 42, Doyle-Fuller-Newman model, O'Kane 2022 parameters (NMC811 / graphite-SiOx), 25 C,
+100 cycles of 1C discharge and 0.5-2C charge. Inputs and ranges are in `design.py`. Output: capacity
+fade between cycles 2 and 100, split into its causes, and stack energy density. It is not
+extrapolated to a cycle life. Designs that cannot complete the test are kept and reported.
+A Gaussian process fitted to the sweep makes the tool instant; its error is measured by
+cross-validation against the simulator, which says nothing about agreement with real cells.

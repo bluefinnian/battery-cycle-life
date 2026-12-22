@@ -24,6 +24,9 @@ SUFFIX = "_batchdata_updated_struct_errorcorrect.mat"
 # project uses at most cycle 100, and all cycles would take several hundred MB.
 N_EARLY = 110
 
+# Q(V) is stored on the same grid for every cell in all three files.
+VOLTAGE = np.linspace(3.5, 2.0, 1000)
+
 # Normal samples are ~0.08 min apart; every faulty gap in cycles 2-100 exceeds 100 min.
 MAX_GAP_MIN = 10.0
 

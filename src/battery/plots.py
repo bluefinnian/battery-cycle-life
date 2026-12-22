@@ -10,7 +10,7 @@ import pandas as pd
 from matplotlib.cm import ScalarMappable
 from matplotlib.colors import LinearSegmentedColormap, LogNorm
 
-from battery.load import ROOT, load_cells
+from battery.load import ROOT, VOLTAGE, load_cells, row
 
 FIGURES = ROOT / "figures"
 INK, MUTED, GRID = "#191919", "#666666", "#e7e7e7"
@@ -62,6 +62,20 @@ def capacity_fade(cells):
            title=f"Capacity fade of {len(cells)} LFP/graphite cells")
     ax.set_xlim(left=0)
     ax.xaxis.set_major_formatter(lambda x, _: f"{x:,.0f}")
+    life_colorbar(fig, ax, norm)
+    return fig
+
+
+def delta_q_curves(cells):
+    """deltaQ_100-10(V), the change in the discharge curve, one line per cell."""
+    use_style()
+    fig, ax = plt.subplots(figsize=(7.5, 4.6))
+    norm = life_norm(cells)
+    for c in sorted(cells, key=lambda c: -c["cycle_life"]):
+        dq = c["Qdlin"][row(100)] - c["Qdlin"][row(10)]
+        ax.plot(VOLTAGE, dq, color=LIFE_CMAP(norm(c["cycle_life"])), lw=0.9, alpha=0.9)
+    ax.set(xlabel="Voltage (V)", ylabel=r"$\Delta Q_{100-10}$ (Ah)", xlim=(2.0, 3.5),
+           title="Change in discharge curve, cycle 10 to cycle 100")
     life_colorbar(fig, ax, norm)
     return fig
 
@@ -154,6 +168,7 @@ def draw_all() -> list[str]:
     results = ROOT / "results"
     figures = {
         "capacity_fade": capacity_fade(load_cells()),
+        "delta_q": delta_q_curves(load_cells()),
         "predicted_vs_actual": predicted_vs_actual(pd.read_csv(results / "predictions.csv", index_col=0)),
         "coverage": coverage(pd.read_csv(results / "conformal_intervals.csv", index_col=0),
                              pd.read_csv(results / "conformal_coverage.csv")),

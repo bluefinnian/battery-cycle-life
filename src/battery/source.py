@@ -1,7 +1,11 @@
-"""Check the raw downloads and write data/SOURCE.md.  Run:  python -m battery.source"""
+"""Download the raw data if missing, verify it and write data/SOURCE.md (8.3 GB).
+
+Run:  python -m battery.source
+"""
 from __future__ import annotations
 
 import hashlib
+import subprocess
 from concurrent.futures import ThreadPoolExecutor
 
 from battery.load import RAW, ROOT, raw_path
@@ -21,6 +25,16 @@ EXPECTED = {
 PART = 16 * 1024 * 1024
 
 
+def download(batch: int) -> None:
+    """Fetch one raw file with curl, resuming a partial download. Skips a complete file."""
+    path = raw_path(batch)
+    if path.exists() and path.stat().st_size == EXPECTED[batch][0]:
+        return
+    path.parent.mkdir(parents=True, exist_ok=True)
+    url = f"https://data.matr.io/1/api/v1/file/{FILE_IDS[batch]}/download"
+    subprocess.run(["curl", "-fL", "--retry", "5", "-C", "-", "-o", str(path), url], check=True)
+
+
 def digest(batch: int) -> tuple[int, str, str]:
     """Return (size, SHA-256, multipart ETag) for one raw file."""
     sha, parts, size = hashlib.sha256(), [], 0
@@ -33,6 +47,8 @@ def digest(batch: int) -> tuple[int, str, str]:
 
 
 def main() -> None:
+    for batch in FILE_IDS:
+        download(batch)
     # hashlib releases the GIL on large buffers, so threads hash the files side by side.
     with ThreadPoolExecutor(3) as pool:
         found = dict(zip((1, 2, 3), pool.map(digest, (1, 2, 3))))

@@ -12,7 +12,7 @@ os.environ.setdefault("OMP_NUM_THREADS", "1")  # small problems: BLAS threads on
 
 import re
 import sys
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, ThreadPoolExecutor
 
 import numpy as np
 import pandas as pd
@@ -268,7 +268,15 @@ def report() -> None:
 PARTS = {"conformal": conformal, "earliness": earliness, "transfer": transfer, "baseline": baseline,
          "report": report}
 
+def run(names: list[str] | None = None) -> None:
+    """Run the named parts side by side (default: all), then the report if asked for."""
+    names = names or list(PARTS)
+    with ThreadPoolExecutor(4) as threads:  # each part does its work in its own processes
+        list(threads.map(lambda n: PARTS[n](), [n for n in names if n != "report"]))
+    if "report" in names:
+        report()
+
+
 if __name__ == "__main__":
-    for part in sys.argv[1:] or PARTS:
-        PARTS[part]()
-        print(f"{part}: done")
+    run(sys.argv[1:])
+    print("results/contribution.md")

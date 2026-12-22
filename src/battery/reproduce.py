@@ -124,7 +124,12 @@ def write_report(table: pd.DataFrame, raw_table: pd.DataFrame, predictions: pd.D
     predictions.round(2).to_csv(ROOT / "results" / "predictions.csv")
 
 
-if __name__ == "__main__":
+def main() -> pd.DataFrame:
     table, predictions, fits = run(repair=True)
     write_report(table, run(repair=False)[0], predictions, fits)
+    return table
+
+
+if __name__ == "__main__":
+    table = main()
     print(table.round(1).to_string(index=False))

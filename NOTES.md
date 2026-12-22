@@ -248,3 +248,21 @@ fade between cycles 2 and 100, split into its causes, and stack energy density. 
 extrapolated to a cycle life. Designs that cannot complete the test are kept and reported.
 A Gaussian process fitted to the sweep makes the tool instant; its error is measured by
 cross-validation against the simulator, which says nothing about agreement with real cells.
+
+## Why it failed: a bug the warning flag pointed to (post-hoc)
+
+The flag named `temp_integral` as the most unusual feature on all 45 cells. In every one of them, at
+least one cycle's clock jumps back by about 1,849 minutes and later forward again. The filter in
+`temperature_time_integral` dropped jumps over 10 minutes forward but kept backward ones, so each
+total was thousands of minutes too low, and the model read that as long life. The filter now drops
+jumps in both directions. All 124 original cells rebuild to identical values, so nothing reported
+earlier changes. The buggy total is kept under its own name so the one-shot result regenerates.
+
+With the fix and the same frozen weights: error **12.7%** (10.1-15.4), rank correlation 0.85, intervals
+hold 31 of 45 cells (69%), 8 cells flagged. **This is post-hoc, and still just misses 12%.** The
+flag did not separate good from bad predictions here (12.3% flagged, 12.8% not).
+Predictions remain 10% high on average. Attia et al. (Supplementary Discussion 4) saw the same
+direction of bias on this batch with their own model (20.1% error, 9.46% after removing the bias)
+and attributed it to nearly 20 more months of storage before testing. Our data agree with their
+premise: capacity at cycle 2 averages 1.051 Ah here against 1.074 Ah in training.
+Lesson: with one feature reading one sensor, a range check at load time would have caught this.

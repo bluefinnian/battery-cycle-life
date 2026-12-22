@@ -1,0 +1,4 @@
+split,cells,error,error_low,error_high,error_variance,error_discharge,error_constant,bias,rank_correlation,covered,coverage,coverage_low,coverage_high,width_low,width_high,flagged,error_flagged,error_unflagged
+primary,43,11.015,6.652,17.832,14.755,12.678,34.998,2.515,0.914,39,90.698,77.865,97.407,-17.032,21.164,3,56.381,7.612
+secondary,40,11.019,8.259,14.123,11.413,9.635,36.054,-4.976,0.832,32,80.0,64.352,90.948,-15.463,21.424,2,14.425,10.84
+unseen,45,12.671,10.121,15.369,27.082,64.494,23.539,10.099,0.851,31,68.889,53.351,81.834,-15.353,18.571,8,12.287,12.754

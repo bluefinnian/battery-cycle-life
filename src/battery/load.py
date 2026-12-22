@@ -86,15 +86,18 @@ def row(cycle: int) -> int:
     return cycle - 1
 
 
-def temperature_time_integral(t: np.ndarray, temp: np.ndarray, max_gap: float = np.inf) -> float:
+def temperature_time_integral(t: np.ndarray, temp: np.ndarray, max_gap: float = np.inf,
+                              backward: bool = False) -> float:
     """Trapezoidal integral of can temperature over time in one cycle (deg C * min).
 
-    Steps between samples longer than max_gap minutes are left out.
+    Clock jumps longer than max_gap minutes, forward or backward, are left out.
+    backward=True keeps backward jumps: the bug present when the unseen batch was first
+    scored, kept only so that the one-shot result can be reproduced (NOTES.md).
     """
     if t.size < 2 or t.size != temp.size:
         return float("nan")
     dt = np.diff(t)
-    keep = dt <= max_gap
+    keep = (dt if backward else np.abs(dt)) <= max_gap
     return float(np.sum((dt * (temp[1:] + temp[:-1]) / 2)[keep]))
 
 
@@ -111,6 +114,7 @@ def read_batch(batch: int) -> list[dict]:
             qdlin = np.full((n, 1000), np.nan, dtype=np.float32)
             t_int = np.full(n, np.nan)
             t_int_nogap = np.full(n, np.nan)
+            t_int_first_run = np.full(n, np.nan)
             for j in range(n):
                 q = np.asarray(f[cyc["Qdlin"][j, 0]]).ravel()
                 if q.size == 1000:
@@ -119,6 +123,7 @@ def read_batch(batch: int) -> list[dict]:
                 temp = np.asarray(f[cyc["T"][j, 0]]).ravel().astype(float)
                 t_int[j] = temperature_time_integral(t, temp)
                 t_int_nogap[j] = temperature_time_integral(t, temp, MAX_GAP_MIN)
+                t_int_first_run[j] = temperature_time_integral(t, temp, MAX_GAP_MIN, backward=True)
             cells.append(
                 {
                     "cell_id": f"b{batch}c{i}",
@@ -133,6 +138,7 @@ def read_batch(batch: int) -> list[dict]:
                     "Qdlin": qdlin,
                     "T_integral": t_int,
                     "T_integral_nogap": t_int_nogap,
+                    "T_integral_first_run": t_int_first_run,
                 }
             )
     return cells
@@ -186,15 +192,21 @@ def load_cells() -> list[dict]:
 
 
 
-def load_unseen() -> list[dict]:
-    """The 45 cells of the 2019 batch, which no model was trained or tuned on."""
+def load_unseen(first_run: bool = False) -> list[dict]:
+    """The 45 cells of the 2019 batch, which no model was trained or tuned on.
+
+    first_run=True returns the data as it was when the one-shot test was run.
+    """
     if not UNSEEN.exists():
         cells = [{**c, "split": "unseen"} for c in read_batch(4)]
         UNSEEN.parent.mkdir(parents=True, exist_ok=True)
         with open(UNSEEN, "wb") as fh:
             pickle.dump(cells, fh, protocol=pickle.HIGHEST_PROTOCOL)
     with open(UNSEEN, "rb") as fh:
-        return pickle.load(fh)
+        cells = pickle.load(fh)
+    if first_run:
+        cells = [{**c, "T_integral_nogap": c["T_integral_first_run"]} for c in cells]
+    return cells
 
 
 if __name__ == "__main__":

@@ -16,8 +16,9 @@ from battery.models import bootstrap_ci, percent_errors
 RESULTS = ROOT / "results"
 
 
-def run() -> tuple[pd.DataFrame, pd.DataFrame]:
-    x = pd.concat([build_features(load_cells()), build_features(load_unseen())])
+def run(first_run: bool) -> tuple[pd.DataFrame, pd.DataFrame]:
+    """first_run=True is the one-shot test; False repeats it after the clock-jump fix (post-hoc)."""
+    x = pd.concat([build_features(load_cells()), build_features(load_unseen(first_run))])
     typical = 10 ** np.log10(x.loc[x["split"] == "train", "cycle_life"]).mean()
     p = pd.concat([x[["split", "policy", "cycle_life"]], predict(x)], axis=1)
     p["Variance"], p["Discharge"] = predict_simple(x, "Variance"), predict_simple(x, "Discharge")
@@ -49,7 +50,8 @@ def run() -> tuple[pd.DataFrame, pd.DataFrame]:
 
 
 if __name__ == "__main__":
-    predictions, summary = run()
-    predictions[predictions["split"] != "train"].round(4).to_csv(RESULTS / "unseen_predictions.csv")
-    summary.round(3).to_csv(RESULTS / "unseen_summary.csv")
-    print(summary.round(2).T.to_string())
+    for name, first_run in (("unseen", True), ("unseen_fixed", False)):
+        predictions, summary = run(first_run)
+        predictions[predictions["split"] != "train"].round(4).to_csv(RESULTS / f"{name}_predictions.csv")
+        summary.round(3).to_csv(RESULTS / f"{name}_summary.csv")
+        print(name, summary.round(2).T.to_string(), sep="\n")

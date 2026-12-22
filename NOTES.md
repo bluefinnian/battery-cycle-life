@@ -228,3 +228,15 @@ their influence without refitting anything. The same rule applies to the interva
 check that needs no such patch, the Phase 2 Variance and Discharge models were added to
 `results/frozen_model.json`; the Full model's stored numbers did not change. The Full model
 remains the primary result and the 12% threshold stands.
+
+## Unseen batch: one-shot result (2026-12-22)
+
+**The frozen model did not hold up.** Mean percent error 55.5% (95% interval 49.7-62.3) on all 45
+cells, against the 12% threshold. All 45 were overpredicted. Predicting the same typical training
+life for every cell would have given 23.5%. The 90% intervals held 1 of 45 cells. The Variance and
+Discharge models, which need no resistance, also failed (27.1% and 64.5%).
+What survived: the warning flag marked all 45 cells as unlike training, and the ranking of cells
+was still good (Spearman 0.89). Files: `results/unseen_predictions.csv`, `unseen_summary.csv`.
+On the first dataset the jackknife+ intervals are narrower than the split-conformal ones, but held
+39 of 43 primary and 32 of 40 secondary cells (80%), so they are not an improvement there.
+Anything below that explains or corrects this failure is post-hoc and does not replace it.

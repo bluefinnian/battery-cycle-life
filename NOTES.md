@@ -124,3 +124,37 @@ lost temperature probes. We cannot identify them, so our Full model uses every c
   features give 13.6 / 7.9 / 10.8% on primary, primary without b2c1, and secondary (paper:
   14.1 / 7.5 / 10.7). They predict 524 cycles for b2c1, or 344 without the slope term, so the
   gap comes from the weight on slope, not from a feature definition or preprocessing step.
+
+## Phase 3: choices fixed on 2026-12-22, before any Phase 3 result
+
+**Known beforehand.** From Phase 2, the 100-cycle Full model has 11.0% error on both test sets.
+Only group sizes were looked at to choose the policy split, never errors.
+
+**Policy labels resolved.** b3c7, b3c10, b3c16 and b3c45 are labeled 4.8C in the files, but
+their measured charging current is 4.36C, matching the paper. The loader corrects them.
+
+**Uncertainty.** Split conformal prediction around the Full model. The 41 training cells are
+split at random (seed 42) into 27 to fit and 14 to calibrate; hyperparameters come from
+cross-validation on the 27. Score: absolute error in log10 cycle life, so intervals are
+multiplicative. With 14 calibration cells the 90% level needs the 14th smallest score, i.e. the
+largest. Coverage is called "off" if its exact 95% binomial interval excludes 90%. As a
+sensitivity check the random split is repeated 100 times. The headline stays seed 42.
+
+**Earliness.** "Good enough" means mean percent error of 12% or less. It must hold on both test
+sets, b2c1 included, at that cycle count and at every larger count tested. Cycles: 10, 20, 30,
+50, 75, 100, hyperparameters re-chosen by training CV each time. deltaQ is Q_n - Q_b with
+b = max(2, round(n/10)): this gives the paper's 100-10 at n = 100 and still exists at n = 10,
+where a fixed cycle 10 would give zero. A fixed base of 10 is reported as a sensitivity check
+for n >= 20.
+
+**Transfer.** Groups by first charging step: "gentle start" below 5C (40 cells) and "fast start"
+5C or above (84 cells). All 124 cells are used, as a separate experiment that informs no other
+model. Transfer: train on one group, test on the other. Within-group: 5-fold cross-validation,
+repeated 4 times. Every model trains on 32 cells (random subsets, 20 fits per entry), so the
+comparison is not driven by training size. Transfer using all cells of the other group is
+reported too. Hyperparameters: CV inside each training set only. Batch mix differs between
+groups, so batch effects are part of the measured shift.
+
+**Baseline.** scikit-learn gradient boosting on the same 9 features and log10 target. Grid: rate
+0.03 or 0.1, depth 1-3, minimum leaf 1, 3 or 5, up to 400 trees; 4-fold training CV repeated
+5 times. Compared with a paired bootstrap over the same cells.

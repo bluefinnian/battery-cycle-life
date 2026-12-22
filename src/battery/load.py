@@ -38,6 +38,10 @@ EXCLUDED = {
 # batch 2 position -> (batch 1 position, cycles added to cycle life by the authors).
 CONTINUED = {7: (0, 662), 8: (1, 981), 9: (2, 1060), 15: (3, 208), 16: (4, 482)}
 
+# Labeled 4.8C in the files, but the measured charging current is 4.36C, as in the paper's
+# Supplementary Table 9.
+POLICY_FIX = {f"b3c{i}": "4.36C(80%)-4.36C" for i in (7, 10, 16, 45)}
+
 SUMMARY_FIELDS = {
     "cycle": "cycle",
     "QD": "QDischarge",
@@ -118,7 +122,8 @@ def read_batch(batch: int) -> list[dict]:
                     "batch_date": BATCH_DATES[batch],
                     "index": i,
                     "barcode": _barcode(f, b["barcode"][i, 0]),
-                    "policy": _text(f, b["policy_readable"][i, 0]),
+                    "policy": POLICY_FIX.get(f"b{batch}c{i}", _text(f, b["policy_readable"][i, 0])
+                                             .removesuffix("-newstructure")),
                     "cycle_life": float(np.asarray(f[b["cycle_life"][i, 0]]).ravel()[0]),
                     "summary": summary,
                     "Qdlin": qdlin,

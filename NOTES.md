@@ -74,3 +74,33 @@ these is a Checkpoint 1 decision, to be made before any model is run.
 (b3c7, b3c10, b3c16, b3c45) are 4.8C(80%)-4.8C in the file but 4.36C(80%)-4.36C in
 Supplementary Table 9.
 Resolve before the Phase 3 transfer test.
+
+## Phase 2: choices fixed on 2026-12-22, before any model was run
+
+**Repair rule (approved at Checkpoint 1).** Same rule for every cell, no reference to cycle
+life or split. Applied to cycles 2-100 when features are built; `cells.pkl` keeps raw values.
+
+| Reading | Flagged when | Repair |
+|---|---|---|
+| Internal resistance | <= 0 | Mean of the nearest valid cycles on each side |
+| Discharge capacity | > 0.1 Ah from the cell's 11-cycle running median | Same |
+| Temperature integral | Samples > 10 min apart | That gap is left out of the integral |
+| Temperature integral | Then still > 1.5x the 11-cycle running median | Mean of nearest valid cycles |
+
+The thresholds sit in wide empty gaps. Normal samples are about 0.08 min apart and every bad
+gap exceeds 100 min; normal capacity is within 0.02 Ah of the running median and the two
+spikes are 0.47 and 1.82 Ah off.
+
+**Feature sets.** The sets the paper reports as selected (Supplementary Table 1): Variance 1,
+Discharge 6, Full 9. The paper chose them on its training data.
+
+**Fitting.** Standardize, then elastic net on log10(cycle life). Alpha (30 values, 1e-4 to 1)
+and l1 ratio (0.01, 0.1, 0.25, 0.5, 0.75, 0.9, 1) chosen by 4-fold cross-validation repeated
+10 times on the 41 training cells, minimizing squared error in log10 units. The scaler is
+refitted inside each fold. Seed 42.
+
+**Reporting.** Mean percent error as in the paper's eq. 7. 95% interval: percentile bootstrap
+over test cells, 10,000 resamples, model held fixed. The anomalous primary-test cell is taken
+to be b2c1 (148 cycles), the one that "reaches 80% state-of-health rapidly"; results are shown
+with and without it. The paper also drops four unnamed cells from its Full model because of
+lost temperature probes. We cannot identify them, so our Full model uses every cell.

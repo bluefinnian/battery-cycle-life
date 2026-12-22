@@ -181,3 +181,41 @@ The README's three commands were run in a fresh clone with a new environment, st
 the raw files. Every file in `results/` and `figures/` came out byte-identical to the
 committed version, and all 23 tests passed. The notebook took about 3.5 minutes. One raw file
 was cut short beforehand to confirm that the download step resumes and passes the checksum.
+
+# Second round: improvements after the first finished version (2026-12-22)
+
+## Choices fixed before any second-round result
+
+**Unseen batch (one-shot test).** The 2019-01-24 batch from Attia et al., *Nature* 578, 397-402
+(2020) was downloaded and checksummed but not opened when this was written. The Phase 2 Full
+model was exported to `results/frozen_model.json` first and is not refitted. Same feature code,
+cycle numbering and glitch-repair rule. Cells are dropped only if they lack a cycle life or 100
+cycles of data. Primary number: mean percent error with a 95% bootstrap interval over all
+remaining cells. It "holds up" if that error is 12% or less, the threshold used before. The
+result is reported whatever it is, and nothing is changed and rerun because of it.
+
+**Steadier intervals.** Jackknife+ (leave-one-out) on all 41 training cells replaces the
+27/14 split. Its formal guarantee is 80% for a 90% target, weaker than split conformal, though
+coverage is usually near 90%. This idea came after seeing the first round's test results, so its
+coverage on the primary and secondary tests is exploratory. The unseen batch is the fair test.
+
+**Warning flag.** A cell is flagged when any feature lies further from the training mean, in
+training standard deviations, than any feature of any training cell does. No tuning constant.
+Also conceived after seeing b2c1, so the unseen batch is the fair test here too.
+
+**Electrochemistry.** Per cell, from the smoothed 4C discharge dQ/dV at cycles 10 and 100:
+change in main peak height (%) and shift in peak voltage (mV), plus change in internal
+resistance. Relation to cycle life by Spearman rank correlation on all 124 cells. At 4C, rate
+effects mix with aging, so results are described as consistent with a mechanism, not proof.
+
+**Formation model (design tool, measured part).** Data: 178 NMC532/graphite pouch cells, 62
+formation recipes (Cui et al. 2024; processed data from Rhyu et al. 2025, Zenodo, CC BY 4.0).
+Inputs: the six recipe settings, currents on a log scale. Target: log10 cycle life. Candidates:
+elastic net with squares and interactions, Gaussian process, gradient boosting. Scored on the
+five published outer folds, which keep cells of one recipe together; settings and candidate are
+chosen by inner CV grouped by recipe. Benchmark: their best settings-only model, 11.06% median and
+11.35% maximum fold error.
+
+**Electrode design model (design tool, simulated part).** PyBaMM with a published aging parameter
+set. No measured data here links electrode design to life, so outputs are trends relative to a
+reference cell and must be labeled as simulated and unvalidated.

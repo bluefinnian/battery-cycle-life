@@ -8,12 +8,13 @@ Regenerate the sweep with:  python -m battery.design
 """
 from __future__ import annotations
 
+import gc
 import os
 
 os.environ["PYBAMM_DISABLE_TELEMETRY"] = "true"  # PyBaMM reports usage by default
 
 import sys
-from concurrent.futures import ProcessPoolExecutor
+from concurrent.futures import ProcessPoolExecutor, as_completed
 
 import numpy as np
 import pandas as pd
@@ -25,6 +26,13 @@ from battery.load import ROOT
 SWEEP = ROOT / "results" / "design_sweep.csv"
 FARADAY = 96485.0
 CYCLES = 100
+BLOCK = 14
+STATE = {
+    "sei": "Loss of capacity to negative SEI [A.h]",
+    "plating": "Loss of capacity to negative lithium plating [A.h]",
+    "lam_neg": "Loss of active material in negative electrode [%]",
+    "lam_pos": "Loss of active material in positive electrode [%]",
+}
 
 # name: (reference value, low, high)
 INPUTS = {
@@ -77,42 +85,51 @@ def cell_parameters(design: dict):
 
 
 def simulate(design: dict, cycles: int = CYCLES) -> dict:
+    """Cycle one design and compare its state after cycle 2 with its state after the last cycle.
+
+    Runs in blocks that pass on only the final state, freeing memory after each: one long
+    solve keeps every cycle and grew to about 4 GB per design.
+    """
     import pybamm
 
     pybamm.set_logging_level("ERROR")
     d = {**REFERENCE, **design}
     p = cell_parameters(d)
     step = ("Discharge at 1C until 2.5 V", f"Charge at {d['charge_c']:.4f}C until 4.2 V", "Hold at 4.2 V until C/20")
+    area = p["Electrode height [m]"] * p["Electrode width [m]"]
+    stack = p["Negative electrode thickness [m]"] + p["Positive electrode thickness [m]"] + p["Separator thickness [m]"]
+    rated = p["Nominal cell capacity [A.h]"]
+    fresh = model = pybamm.lithium_ion.DFN(OPTIONS)
+    done, seen = 0, {}
     try:
-        s = pybamm.Simulation(
-            pybamm.lithium_ion.DFN(OPTIONS), parameter_values=p,
-            experiment=pybamm.Experiment([step] * cycles), solver=pybamm.IDAKLUSolver(),
-        ).solve(calc_esoh=False, save_at_cycles=[1, 2, 10, cycles])
-        done = [c for c in s.cycles if c is not None]
-        if len(s.cycles) < cycles:
-            return {**d, "status": f"stopped after {len(s.cycles)} cycles"}
-        q = [float(np.ptp(c.steps[0]["Discharge capacity [A.h]"].entries)) for c in done]
-        e = float(np.ptp(done[1].steps[0]["Discharge energy [W.h]"].entries))
-        v = s.summary_variables
-        area = p["Electrode height [m]"] * p["Electrode width [m]"]
-        stack = p["Negative electrode thickness [m]"] + p["Positive electrode thickness [m]"] + p["Separator thickness [m]"]
-        rated = p["Nominal cell capacity [A.h]"]
-
-        def change(name):
-            a = np.asarray(v[name])
-            return float(a[-1] - a[0])
-
-        return {
-            **d, "status": "ok", "capacity_ah": q[1], "rated_ah": rated,
-            "energy_wh_per_l": e / (area * stack * 1000),
-            "fade_pct": 100 * (1 - q[-1] / q[1]),
-            "sei_pct": 100 * change("Loss of capacity to negative SEI [A.h]") / rated,
-            "plating_pct": 100 * change("Loss of capacity to negative lithium plating [A.h]") / rated,
-            "lam_neg_pct": change("Loss of active material in negative electrode [%]"),
-            "lam_pos_pct": change("Loss of active material in positive electrode [%]"),
-        }
+        while done < cycles:
+            n = 2 if done == 0 else min(BLOCK, cycles - done)
+            s = pybamm.Simulation(model, parameter_values=p, experiment=pybamm.Experiment([step] * n),
+                                  solver=pybamm.IDAKLUSolver()).solve(calc_esoh=False, save_at_cycles=[n])
+            if len(s.cycles) < n or s.cycles[-1] is None:
+                return {**d, "status": f"stopped after {done + len(s.cycles)} cycles"}
+            done += n
+            if done in (2, cycles):
+                first, v = s.cycles[-1].steps[0], s.summary_variables
+                seen[done] = {
+                    "q": float(np.ptp(first["Discharge capacity [A.h]"].entries)),
+                    "e": float(np.ptp(first["Discharge energy [W.h]"].entries)),
+                    **{k: float(np.asarray(v[name])[-1]) for k, name in STATE.items()}}
+                del first, v
+            model = fresh.set_initial_conditions_from(s.last_state, inplace=False)
+            del s
+            gc.collect()
     except Exception as err:  # a failed solve is recorded, never dropped silently
-        return {**d, "status": f"{type(err).__name__}: {str(err)[:80]}"}
+        return {**d, "status": f"{type(err).__name__} after {done} cycles: {str(err)[:80]}"}
+    a, b = seen[2], seen[cycles]
+    return {
+        **d, "status": "ok", "capacity_ah": a["q"], "rated_ah": rated,
+        "energy_wh_per_l": a["e"] / (area * stack * 1000),
+        "fade_pct": 100 * (1 - b["q"] / a["q"]),
+        "sei_pct": 100 * (b["sei"] - a["sei"]) / rated,
+        "plating_pct": 100 * (b["plating"] - a["plating"]) / rated,
+        "lam_neg_pct": b["lam_neg"] - a["lam_neg"], "lam_pos_pct": b["lam_pos"] - a["lam_pos"],
+    }
 
 
 def designs(n: int) -> list[dict]:
@@ -121,13 +138,19 @@ def designs(n: int) -> list[dict]:
     return [REFERENCE] + [dict(zip(INPUTS, map(float, row))) for row in points]
 
 
-def sweep(n: int = 120, workers: int = 6) -> pd.DataFrame:
-    with ProcessPoolExecutor(workers) as pool:
-        out = pd.DataFrame(pool.map(simulate, designs(n)))
+def sweep(n: int = 96, workers: int = 5) -> pd.DataFrame:
+    """Simulate the reference and n designs. About 0.5 GB of memory per worker."""
+    done = {}
+    with ProcessPoolExecutor(workers, max_tasks_per_child=5) as pool:
+        jobs = {pool.submit(simulate, d): k for k, d in enumerate(designs(n))}
+        for job in as_completed(jobs):
+            done[jobs[job]] = job.result()
+            print(f"{len(done)}/{n + 1}", flush=True)
+    out = pd.DataFrame([done[k] for k in sorted(done)])
     out.round(6).to_csv(SWEEP, index_label="design")
     return out
 
 
 if __name__ == "__main__":
-    done = sweep(int(sys.argv[1]) if len(sys.argv) > 1 else 120)
+    done = sweep(int(sys.argv[1]) if len(sys.argv) > 1 else 96)
     print(done["status"].value_counts().to_string())

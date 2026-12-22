@@ -266,3 +266,19 @@ direction of bias on this batch with their own model (20.1% error, 9.46% after r
 and attributed it to nearly 20 more months of storage before testing. Our data agree with their
 premise: capacity at cycle 2 averages 1.051 Ah here against 1.074 Ah in training.
 Lesson: with one feature reading one sensor, a range check at load time would have caught this.
+
+## Second-round results and checks (2026-12-22)
+
+- **Electrochemistry.** Peak shift (rank correlation with life 0.81) and peak height (0.71) separate
+  short- from long-lived cells by cycle 100; capacity (0.11) and resistance (0.08) do not. Peak shift
+  comes in 1.5 mV steps, the voltage grid spacing. Within batches the link is weaker (0.73, 0.33, 0.72).
+- **Time saved.** 87% of tester time over 124 cells. Checked against full time records on four
+  cells: estimates were 1 to 10% high, because cycles get shorter as cells fade.
+- **Formation model.** Gradient boosting was chosen in all five outer folds: median 10.4%, worst
+  13.8%, against the published 11.06% and 11.35%. Better in the middle, worse in the worst fold.
+  Spread between cells of the same recipe is 5.6%, the floor for any settings-only model.
+- **Electrode sweep, first attempt stopped.** The simulator kept every cycle in memory, about 4 GB per
+  design, and filled the machine. It now runs in 14-cycle blocks that pass on only the final state
+  (about 0.7 GB peak). Over 44 cycles both ways give the same fade (0.1882% and 0.1883%).
+- **Tool page.** Its JavaScript was compared with Python at 122 formation settings and 61 designs;
+  the largest relative difference was 0.002%.

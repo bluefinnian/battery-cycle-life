@@ -1,0 +1,9 @@
+quantity,value
+cells,124.0
+median_cycle_minutes,51.781
+median_days_100_cycles,3.596
+median_days_to_end_of_life,25.816
+longest_days_to_end_of_life,84.097
+total_channel_days_100_cycles,453.061
+total_channel_days_to_end_of_life,3522.913
+saved_pct,87.14

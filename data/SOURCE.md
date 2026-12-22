@@ -1,7 +1,7 @@
 # Data source
 
 Project page: https://data.matr.io/1/projects/5c48dd2bc625d700019f3204  
-Downloaded 2026-12-21 into `data/raw/`. Raw data is not committed.
+Downloaded 2026-12-21 (the 2019-01-24 file on 2026-12-22) into `data/raw/`. Raw data is not committed.
 
 | File | Bytes | SHA-256 |
 |---|---|---|
@@ -17,3 +17,18 @@ Each file's size and multipart MD5 matched the server's Content-Length and ETag.
 Severson, K. A., Attia, P. M., et al. "Data-driven prediction of battery cycle life
 before capacity degradation." *Nature Energy* 4, 383-391 (2019).
 https://doi.org/10.1038/s41560-019-0356-8
+
+The 2019-01-24 batch: Attia, P. M., et al. "Closed-loop optimization of fast-charging
+protocols for batteries with machine learning." *Nature* 578, 397-402 (2020).
+https://doi.org/10.1038/s41586-020-1994-5
+
+## Formation data
+
+[`Systematic_Feature_Design_Framework_Formation_main.zip`](https://doi.org/10.5281/zenodo.14916092), 14,336,865 bytes, CC BY 4.0,
+SHA-256 `79a75cec5c95bfe906a3d43e1467729558956412786446c2c3797eb047b00f5a`. MD5 matched Zenodo's.
+
+Experiments: Cui, X., et al. "Data-driven analysis of battery formation reveals the role of
+electrode utilization in extending cycle life." *Joule* (2024).
+https://doi.org/10.1016/j.joule.2024.07.024  
+Processed table: Rhyu, J., et al. "Systematic feature design for cycle life prediction of
+lithium-ion batteries during formation." *Joule* 9, 101884 (2025).

@@ -1,0 +1,176 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Cell life from fabrication and design</title>
+<style>
+:root{--bg:#fff;--panel:#f7f7f7;--ink:#191919;--muted:#5f5f5f;--line:#dedede;--blue:#2370cd;--soft:#b6d5f8;--warn:#a34410}
+@media (prefers-color-scheme:dark){:root{--bg:#161616;--panel:#202020;--ink:#f1f1f1;--muted:#adadad;--line:#3a3a3a;--blue:#6fb0f5;--soft:#28486b;--warn:#f2a071}}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
+main{max-width:980px;margin:0 auto;padding:40px 20px 64px}
+h1{font-size:28px;line-height:1.2;margin:0 0 8px}
+h2{font-size:20px;margin:0}
+p{margin:0 0 12px;max-width:68ch}
+.muted{color:var(--muted);font-size:14px}
+section{border-top:1px solid var(--line);margin-top:32px;padding-top:24px}
+.head{display:flex;justify-content:space-between;align-items:baseline;gap:16px;flex-wrap:wrap;margin-bottom:8px}
+.grid{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1fr);gap:32px;margin-top:16px}
+@media(max-width:720px){.grid{grid-template-columns:minmax(0,1fr)}}
+.row{margin-bottom:14px}
+.row label{display:flex;justify-content:space-between;gap:12px;font-size:14px}
+.row output,.num{font-variant-numeric:tabular-nums}
+.row output{font-weight:600}
+input[type=range]{width:100%;accent-color:var(--blue);margin:4px 0 0}
+button{font:inherit;font-size:14px;color:var(--ink);background:none;border:1px solid var(--line);border-radius:6px;padding:4px 12px;cursor:pointer}
+button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-offset:2px}
+.result{background:var(--panel);border-radius:8px;padding:20px}
+.big{font-size:44px;font-weight:700;line-height:1.1}
+.track{position:relative;height:12px;border-radius:6px;background:var(--line);margin:20px 0 4px}
+.track .range{position:absolute;height:12px;border-radius:6px;background:var(--soft)}
+.track .dot{position:absolute;top:-2px;width:16px;height:16px;margin-left:-8px;border-radius:50%;background:var(--blue);border:2px solid var(--panel)}
+.ends{display:flex;justify-content:space-between;font-size:12px;color:var(--muted);margin-bottom:16px}
+.bar{margin-bottom:14px}
+.bar div:first-child{display:flex;justify-content:space-between;font-size:14px}
+.bar .t{position:relative;height:10px;margin-top:4px;background:var(--line);border-radius:4px}
+.bar .f{position:absolute;height:10px;background:var(--blue);border-radius:4px}
+.bar .m{position:absolute;left:50%;top:-3px;width:2px;height:16px;background:var(--ink)}
+.warn{color:var(--warn);font-size:14px;min-height:1.5em}
+</style>
+</head>
+<body>
+<main>
+<h1>Cell life from fabrication and design</h1>
+<p>Move a slider to see how a manufacturing or design choice changes how a lithium-ion cell ages. The two halves rest on different evidence and describe different cells, so their results should not be combined.</p>
+
+<section>
+<div class="head"><h2>Formation, from measured cells</h2><button id="f-reset">Reset</button></div>
+<p class="muted">Formation is the slow first charge at the factory. This model learned from 178 real NMC532/graphite pouch cells made with 62 different recipes.</p>
+<div class="grid"><div id="f-in"></div>
+<div class="result" aria-live="polite">
+<div class="muted">Predicted cycle life</div>
+<div class="big num" id="f-life"></div>
+<div class="num" id="f-range"></div>
+<div class="track"><div class="range" id="f-bar"></div><div class="dot" id="f-dot"></div></div>
+<div class="ends num"><span id="f-lo"></span><span id="f-hi"></span></div>
+<p class="muted" id="f-near"></p>
+<p class="muted" id="f-err"></p>
+</div></div>
+</section>
+
+<section>
+<div class="head"><h2>Electrode design, from simulation</h2><button id="d-reset">Reset</button></div>
+<p class="muted">Physics simulations of an NMC811/graphite-silicon cell over 100 cycles at 25 °C. They show trends against a reference cell. They have not been checked against real cells and are not a cycle life.</p>
+<div class="grid"><div id="d-in"></div>
+<div class="result" aria-live="polite">
+<div class="muted">Capacity fade against the reference cell</div>
+<div class="big num" id="d-fade"></div>
+<p class="muted">Below 1× means slower aging. Bars run from ¼× to 4×, and the mark is the reference.</p>
+<div id="d-bars"></div>
+<div class="warn" id="d-warn"></div>
+</div></div>
+</section>
+<p class="muted" style="margin-top:32px">Formation data: Cui et al., Joule (2024) and Rhyu et al., Joule (2025), Zenodo 14916092, CC BY 4.0. Simulator: PyBaMM with the O'Kane et al. (2022) parameters.</p>
+</main>
+<script>
+const DATA = /*DATA*/null;
+const F = DATA.formation, D = DATA.design, $ = id => document.getElementById(id);
+const isLog = k => k === 'charge_1_c' || k === 'charge_2_c';
+const show = (v, step) => step >= 1 ? v.toFixed(0) : v.toFixed(2);
+const fState = {}, dState = {};
+
+function predictFormation(s) {
+  const x = F.inputs.map(i => Math.fround(isLog(i.key) ? Math.log10(s[i.key]) : s[i.key]));
+  let y = F.init;
+  for (const t of F.trees) {
+    let n = 0;
+    while (t.l[n] !== -1) n = x[t.f[n]] <= t.t[n] ? t.l[n] : t.r[n];
+    y += F.rate * t.v[n];
+  }
+  return { life: 10 ** y, low: 10 ** (y - F.spread), high: 10 ** (y + F.spread) };
+}
+function nearestRecipe(s) {
+  const f = (v, i) => isLog(F.inputs[i].key) ? Math.log10(v) : v;
+  let best = null, bd = Infinity;
+  for (const r of F.recipes) {
+    const d = F.inputs.reduce((a, inp, i) => a + ((f(r[i], i) - f(s[inp.key], i)) / F.sd[i]) ** 2, 0);
+    if (d < bd) { bd = d; best = r; }
+  }
+  return { life: best[6], cells: best[7] };
+}
+const unit = s => D.inputs.map(i => (s[i.key] - i.min) / (i.max - i.min));
+function predictDesign(s) {
+  const u = unit(s), out = {};
+  for (const [k, g] of Object.entries(D.gps)) {
+    let y = 0;
+    D.x.forEach((p, j) => {
+      let d = 0;
+      for (let i = 0; i < u.length; i++) d += ((u[i] - p[i]) / g.len[i]) ** 2;
+      y += g.alpha[j] * g.c * Math.exp(-0.5 * d);
+    });
+    y = y * g.sd + g.mean;
+    out[k] = g.log ? 10 ** y : y;
+  }
+  return out;
+}
+const near = (list, u) => Math.min(...list.map(p => Math.sqrt(p.reduce((a, v, i) => a + (v - u[i]) ** 2, 0))), Infinity);
+const reference = predictDesign(Object.fromEntries(D.inputs.map(i => [i.key, i.value])));
+
+function sliders(box, inputs, state, draw, reset) {
+  const sync = [];
+  for (const i of inputs) {
+    const row = document.createElement('div'); row.className = 'row';
+    const id = box.id + '-' + i.key, log = isLog(i.key);
+    const to = v => log ? Math.log10(v) : v, from = v => log ? 10 ** v : v;
+    row.innerHTML = `<label for="${id}"><span></span><output for="${id}"></output></label><input type="range" id="${id}">`;
+    row.querySelector('span').textContent = i.label;
+    const el = row.querySelector('input'), o = row.querySelector('output');
+    el.min = to(i.min); el.max = to(i.max); el.step = log ? 'any' : i.step;
+    const put = v => { state[i.key] = Math.min(i.max, Math.max(i.min, v)); o.textContent = show(state[i.key], i.step) + (i.unit ? ' ' + i.unit : ''); };
+    el.addEventListener('input', () => { put(from(+el.value)); draw(); });
+    sync.push(() => { el.value = to(i.value); put(i.value); });
+    box.appendChild(row);
+  }
+  const all = () => { sync.forEach(f => f()); draw(); };
+  reset.addEventListener('click', all); all();
+}
+
+const lives = F.recipes.map(r => r[6]), LO = 400, HI = 1700;
+const pos = v => 100 * Math.min(1, Math.max(0, (v - LO) / (HI - LO)));
+function drawFormation() {
+  const p = predictFormation(fState), n = nearestRecipe(fState);
+  $('f-life').textContent = p.life.toFixed(0) + ' cycles';
+  $('f-range').textContent = `90% range: ${p.low.toFixed(0)} to ${p.high.toFixed(0)}`;
+  $('f-bar').style.left = pos(p.low) + '%'; $('f-bar').style.width = pos(p.high) - pos(p.low) + '%';
+  $('f-dot').style.left = pos(p.life) + '%';
+  $('f-near').textContent = `Closest recipe actually tested: ${n.life.toFixed(0)} cycles on average (${n.cells} cells).`;
+}
+$('f-lo').textContent = LO; $('f-hi').textContent = HI.toLocaleString('en-US') + ' cycles';
+$('f-err').textContent = `Typical error on recipes the model never saw: ${F.error[0].toFixed(1)}%, or ${F.error[1].toFixed(1)}% in the worst of five groups.`;
+
+const bars = {};
+for (const [k, g] of Object.entries(D.gps)) {
+  if (k === 'fade_pct') continue;
+  const b = document.createElement('div'); b.className = 'bar';
+  b.innerHTML = '<div><span></span><span class="num"></span></div><div class="t"><div class="f"></div><div class="m"></div></div>';
+  b.querySelector('span').textContent = g.label;
+  $('d-bars').appendChild(b); bars[k] = b;
+}
+const times = r => r.toFixed(2) + '×';
+function drawDesign() {
+  const p = predictDesign(dState), u = unit(dState);
+  $('d-fade').textContent = times(p.fade_pct / reference.fade_pct);
+  for (const [k, b] of Object.entries(bars)) {
+    const r = p[k] / reference[k], q = 50 + 25 * Math.max(-2, Math.min(2, Math.log2(r)));
+    b.querySelector('.num').textContent = times(r);
+    const f = b.querySelector('.f'); f.style.left = Math.min(50, q) + '%'; f.style.width = Math.abs(q - 50) + '%';
+  }
+  $('d-warn').textContent = near(D.failed, u) < near(D.x, u)
+    ? 'The closest simulated design could not finish the test, so treat this result with extra caution.' : '';
+}
+sliders($('f-in'), F.inputs, fState, drawFormation, $('f-reset'));
+sliders($('d-in'), D.inputs, dState, drawDesign, $('d-reset'));
+</script>
+</body>
+</html>

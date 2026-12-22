@@ -6,6 +6,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.ticker
+import numpy as np
 import pandas as pd
 from matplotlib.cm import ScalarMappable
 from matplotlib.colors import LinearSegmentedColormap, LogNorm
@@ -157,6 +158,104 @@ def earliness_curve(curve):
     return fig
 
 
+def dqdv_change(cells):
+    """dQ/dV at cycles 10 and 100 for typical short- and long-lived cells, and the peak shift."""
+    from battery.electrochemistry import changes, dqdv
+
+    use_style()
+    ranked = sorted(cells, key=lambda c: c["cycle_life"])
+    picks = [("Short-lived", ranked[len(ranked) // 20]), ("Long-lived", ranked[-(len(ranked) // 20) - 1])]
+    fig, axes = plt.subplots(1, 3, figsize=(12, 4), gridspec_kw={"wspace": 0.28, "width_ratios": [1, 1, 1.15]})
+    for ax, (label, c) in zip(axes, picks):
+        for cycle, color, style in ((10, "#9dc8f7", "-"), (100, "#0e3d7e", "-")):
+            ax.plot(VOLTAGE, dqdv(c, cycle), color=color, ls=style, lw=2, label=f"Cycle {cycle}")
+        ax.set(xlim=(2.7, 3.35), ylim=(0, 7.6), xlabel="Voltage (V)", ylabel="-dQ/dV (Ah/V)",
+               title=f"{label}: {c['cycle_life']:,.0f} cycles")
+        ax.legend(loc="upper left", fontsize=9)
+    axes[1].set_ylabel("")
+    ax = axes[2]
+    ax.scatter([c["cycle_life"] for c in cells], [changes(c)["peak_shift_mv"] for c in cells],
+               s=36, color="#257de0", edgecolor="white", linewidth=0.8)
+    ax.set(xscale="log", xlabel="Cycle life (cycles, log scale)", ylabel="Peak shift, cycle 10 to 100 (mV)",
+           title="All 124 cells")
+    ax.xaxis.set_major_locator(matplotlib.ticker.FixedLocator(LIFE_TICKS))
+    ax.xaxis.set_major_formatter(lambda x, _: f"{x:,.0f}")
+    ax.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+    return fig
+
+
+def unseen_batch(first, fixed, summaries):
+    """The one-shot test on the 2019 batch, and the same frozen model after the clock fix."""
+    use_style()
+    fig, axes = plt.subplots(1, 2, figsize=(10, 5), sharey=True, gridspec_kw={"wspace": 0.06})
+    lim = (350, 3900)
+    for ax, d, s, title in zip(axes, (first, fixed), summaries,
+                               ("One-time test", "After fixing the clock bug (post-hoc)")):
+        d = d[d["split"] == "unseen"]
+        s = s.loc["unseen"]
+        ax.plot(lim, lim, color=MUTED, lw=1.3, ls=(0, (6, 4)), zorder=1)
+        ax.vlines(d["cycle_life"], d["low"], d["high"], color="#b6d5f8", lw=2, zorder=2,
+                  label="90% prediction interval")
+        for flag, color, marker, label in ((False, "#0e3d7e", "o", "Not flagged"),
+                                           (True, "#f47230", "D", "Flagged as unlike training")):
+            m = d["flagged"] == flag
+            if m.any():
+                ax.scatter(d.loc[m, "cycle_life"], d.loc[m, "predicted"], s=40, color=color, marker=marker,
+                           edgecolor="white", linewidth=0.8, zorder=3, label=f"{label} ({m.sum()})")
+        ax.set(xscale="log", yscale="log", xlim=lim, ylim=lim, xlabel="Observed cycle life (cycles)",
+               title=f"{title}\n{s['error']:.1f}% error, {s['covered']:.0f} of {s['cells']:.0f} in range")
+        for axis in (ax.xaxis, ax.yaxis):
+            axis.set_major_locator(matplotlib.ticker.FixedLocator([500, 1000, 2000]))
+            axis.set_major_formatter(lambda x, _: f"{x:,.0f}")
+            axis.set_minor_locator(matplotlib.ticker.NullLocator())
+        ax.legend(loc="lower right", fontsize=9)
+    axes[0].set_ylabel("Predicted cycle life (cycles)")
+    return fig
+
+
+def formation_fit(d):
+    """Held-out predictions for recipes the formation model never saw."""
+    use_style()
+    fig, ax = plt.subplots(figsize=(5.8, 5.4))
+    lim = (420, 1450)
+    ax.plot(lim, lim, color=MUTED, lw=1.3, ls=(0, (6, 4)), zorder=1)
+    ax.scatter(d["cycle_life"], d["predicted"], s=40, color="#257de0", edgecolor="white", linewidth=0.8, zorder=3)
+    error = ((d["predicted"] - d["cycle_life"]).abs() / d["cycle_life"]).mean() * 100
+    ax.set(xlim=lim, ylim=lim, aspect="equal", xlabel="Measured cycle life (cycles)",
+           ylabel="Predicted cycle life (cycles)",
+           title=f"Cycle life from formation settings\n{len(d)} cells, {error:.1f}% error on unseen recipes")
+    return fig
+
+
+def design_effects(effects, count: int):
+    """Simulated fade when each design input moves across its range, others at the reference."""
+    from battery.tool import DESIGN_LABELS
+
+    use_style()
+    wide = effects.pivot(index="input", columns="end", values=["fade_pct", "value"])
+    size = np.log(wide["fade_pct"]).abs().max(axis=1)
+    fig, ax = plt.subplots(figsize=(8, 4.4))
+    ax.axvline(1, color=MUTED, lw=1.3, zorder=1)
+    order = size.sort_values().index
+    for y, k in enumerate(order):
+        low, high = wide.loc[k, ("fade_pct", "low")], wide.loc[k, ("fade_pct", "high")]
+        ax.plot([low, high], [y, y], color="#b6d5f8", lw=5, solid_capstyle="round", zorder=2)
+        ax.scatter([low], [y], s=64, color="#9dc8f7", edgecolor="white", zorder=3, label="Lowest value" if y == 0 else None)
+        ax.scatter([high], [y], s=64, color="#0e3d7e", edgecolor="white", zorder=3, label="Highest value" if y == 0 else None)
+    names = []
+    for k in order:
+        label, unit = DESIGN_LABELS[k]
+        names.append(f"{label}\n{wide.loc[k, ('value', 'low')]:g} to {wide.loc[k, ('value', 'high')]:g} {unit}".strip())
+    ax.set_yticks(range(len(order)), names, fontsize=9)
+    ax.set(xscale="log", xlabel="Capacity fade relative to the reference cell (log scale)",
+           title=f"Simulated effect of electrode design on aging ({count} simulations)")
+    ax.xaxis.set_major_formatter(lambda x, _: f"{x:g}x")
+    ax.xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
+    ax.grid(axis="y", visible=False)
+    ax.legend(loc="lower right", fontsize=9)
+    return fig
+
+
 def save(fig, name: str) -> None:
     FIGURES.mkdir(exist_ok=True)
     fig.savefig(FIGURES / f"{name}.png")
@@ -173,6 +272,12 @@ def draw_all() -> list[str]:
         "coverage": coverage(pd.read_csv(results / "conformal_intervals.csv", index_col=0),
                              pd.read_csv(results / "conformal_coverage.csv")),
         "earliness": earliness_curve(pd.read_csv(results / "earliness.csv")),
+        "dqdv": dqdv_change(load_cells()),
+        "unseen": unseen_batch(*(pd.read_csv(results / f"{n}_predictions.csv", index_col=0) for n in ("unseen", "unseen_fixed")),
+                               [pd.read_csv(results / f"{n}_summary.csv", index_col=0) for n in ("unseen", "unseen_fixed")]),
+        "formation": formation_fit(pd.read_csv(results / "formation_predictions.csv", index_col=0)),
+        "design_effects": design_effects(pd.read_csv(results / "design_effects.csv"),
+                                         len(pd.read_csv(results / "design_sweep.csv"))),
     }
     for name, fig in figures.items():
         save(fig, name)

@@ -24,6 +24,9 @@ SUFFIX = "_batchdata_updated_struct_errorcorrect.mat"
 # project uses at most cycle 100, and all cycles would take several hundred MB.
 N_EARLY = 110
 
+# Normal samples are ~0.08 min apart; every faulty gap in cycles 2-100 exceeds 100 min.
+MAX_GAP_MIN = 10.0
+
 # Cells the authors drop, by 0-based position in each file.
 EXCLUDED = {
     1: {i: "never reached 80% capacity" for i in (8, 10, 12, 13, 22)},
@@ -75,11 +78,16 @@ def row(cycle: int) -> int:
     return cycle - 1
 
 
-def temperature_time_integral(t: np.ndarray, temp: np.ndarray) -> float:
-    """Trapezoidal integral of can temperature over time in one cycle (deg C * min)."""
+def temperature_time_integral(t: np.ndarray, temp: np.ndarray, max_gap: float = np.inf) -> float:
+    """Trapezoidal integral of can temperature over time in one cycle (deg C * min).
+
+    Steps between samples longer than max_gap minutes are left out.
+    """
     if t.size < 2 or t.size != temp.size:
         return float("nan")
-    return float(np.sum(np.diff(t) * (temp[1:] + temp[:-1]) / 2))
+    dt = np.diff(t)
+    keep = dt <= max_gap
+    return float(np.sum((dt * (temp[1:] + temp[:-1]) / 2)[keep]))
 
 
 def read_batch(batch: int) -> list[dict]:
@@ -94,14 +102,15 @@ def read_batch(batch: int) -> list[dict]:
             n = min(N_EARLY, cyc["Qdlin"].shape[0])
             qdlin = np.full((n, 1000), np.nan, dtype=np.float32)
             t_int = np.full(n, np.nan)
+            t_int_nogap = np.full(n, np.nan)
             for j in range(n):
                 q = np.asarray(f[cyc["Qdlin"][j, 0]]).ravel()
                 if q.size == 1000:
                     qdlin[j] = q
-                t_int[j] = temperature_time_integral(
-                    np.asarray(f[cyc["t"][j, 0]]).ravel().astype(float),
-                    np.asarray(f[cyc["T"][j, 0]]).ravel().astype(float),
-                )
+                t = np.asarray(f[cyc["t"][j, 0]]).ravel().astype(float)
+                temp = np.asarray(f[cyc["T"][j, 0]]).ravel().astype(float)
+                t_int[j] = temperature_time_integral(t, temp)
+                t_int_nogap[j] = temperature_time_integral(t, temp, MAX_GAP_MIN)
             cells.append(
                 {
                     "cell_id": f"b{batch}c{i}",
@@ -114,6 +123,7 @@ def read_batch(batch: int) -> list[dict]:
                     "summary": summary,
                     "Qdlin": qdlin,
                     "T_integral": t_int,
+                    "T_integral_nogap": t_int_nogap,
                 }
             )
     return cells

@@ -5,7 +5,7 @@ import matplotlib
 
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
-import numpy as np
+import matplotlib.ticker
 from matplotlib.cm import ScalarMappable
 from matplotlib.colors import LinearSegmentedColormap, LogNorm
 
@@ -65,6 +65,40 @@ def capacity_fade(cells):
     return fig
 
 
+SPLITS = {  # one color and one marker per split, in every figure
+    "train": ("Train", "#257de0", "o"),
+    "primary": ("Primary test", "#f47230", "s"),
+    "secondary": ("Secondary test", "#00b894", "^"),
+}
+
+
+def predicted_vs_actual(predictions, model: str = "Full"):
+    """Predicted against observed cycle life on log axes, one mark per cell."""
+    use_style()
+    fig, ax = plt.subplots(figsize=(6, 5.6))
+    lim = (120, 2800)
+    ax.plot(lim, lim, color=MUTED, lw=1.3, ls=(0, (6, 4)), zorder=1)
+    ax.text(178, 163, "Perfect prediction", color=MUTED, fontsize=9, rotation=45,
+            rotation_mode="anchor", va="top")
+    for key, (label, color, marker) in SPLITS.items():
+        d = predictions[predictions["split"] == key]
+        err = (d[model] - d["cycle_life"]).abs().div(d["cycle_life"]).mean() * 100
+        ax.scatter(d["cycle_life"], d[model], s=46, color=color, marker=marker, edgecolor="white",
+                   linewidth=0.9, label=f"{label} ({len(d)} cells, {err:.1f}% error)", zorder=3)
+    odd = predictions.loc["b2c1"]
+    ax.annotate("b2c1, the paper's\nanomalous cell", (odd["cycle_life"], odd[model]),
+                xytext=(-5, 10), textcoords="offset points", fontsize=9, color=MUTED, ha="left")
+    ax.set(xscale="log", yscale="log", xlim=lim, ylim=lim, aspect="equal",
+           xlabel="Observed cycle life (cycles)", ylabel="Predicted cycle life (cycles)",
+           title=f"{model} model: cycle life from the first 100 cycles")
+    for axis in (ax.xaxis, ax.yaxis):
+        axis.set_major_locator(matplotlib.ticker.FixedLocator([150, 300, 500, 1000, 2000]))
+        axis.set_major_formatter(lambda x, _: f"{x:,.0f}")
+        axis.set_minor_locator(matplotlib.ticker.NullLocator())
+    ax.legend(loc="lower right", fontsize=9, handletextpad=0.3)
+    return fig
+
+
 def save(fig, name: str) -> None:
     FIGURES.mkdir(exist_ok=True)
     fig.savefig(FIGURES / f"{name}.png")
@@ -72,5 +106,8 @@ def save(fig, name: str) -> None:
 
 
 if __name__ == "__main__":
+    from battery.reproduce import run
+
     save(capacity_fade(load_cells()), "capacity_fade")
-    print("figures/capacity_fade.png")
+    save(predicted_vs_actual(run()[1]), "predicted_vs_actual")
+    print("figures/capacity_fade.png, figures/predicted_vs_actual.png")

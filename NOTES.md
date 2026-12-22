@@ -104,3 +104,23 @@ over test cells, 10,000 resamples, model held fixed. The anomalous primary-test 
 to be b2c1 (148 cycles), the one that "reaches 80% state-of-health rapidly"; results are shown
 with and without it. The paper also drops four unnamed cells from its Full model because of
 lost temperature probes. We cannot identify them, so our Full model uses every cell.
+
+## Phase 2: results and checks
+
+- **Solver.** The first run used scikit-learn's grid search, was too slow and was stopped
+  before it printed any result. It was replaced by a warm-started path solver with the same
+  grid, folds and objective; a test checks it against grid search.
+- **Outcome.** 11 of 12 model/split results are within 2 points of the paper. See
+  `results/reproduction.md`.
+- **Gap over 2 points.** Full, primary test with b2c1: 11.0 vs 14.1. All of it comes from
+  that one cell (about 135% error here, about 291% implied by the paper).
+- **Diagnostic, not used for selection.** To explain the gap, the Full model was refitted at
+  other penalty strengths and test errors were seen. Some gave 7.5-7.9% on the primary test
+  without b2c1. The model stays as cross-validation chose it (8.1%).
+- **Glitch repair matters.** Without it, Discharge on the primary test is 16.6% against the
+  paper's 13.0%, from the two capacity spikes. With it, 12.7%. This suggests the authors
+  also cleaned those readings, though the paper does not say so.
+- **Cause confirmed.** The paper's Full weights (Supplementary Figure 5) applied to our
+  features give 13.6 / 7.9 / 10.8% on primary, primary without b2c1, and secondary (paper:
+  14.1 / 7.5 / 10.7). They predict 524 cycles for b2c1, or 344 without the slope term, so the
+  gap comes from the weight on slope, not from a feature definition or preprocessing step.

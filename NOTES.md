@@ -158,3 +158,19 @@ groups, so batch effects are part of the measured shift.
 **Baseline.** scikit-learn gradient boosting on the same 9 features and log10 target. Grid: rate
 0.03 or 0.1, depth 1-3, minimum leaf 1, 3 or 5, up to 400 trees; 4-fold training CV repeated
 5 times. Compared with a paired bootstrap over the same cells.
+
+## Phase 3: results and checks
+
+- **Uncertainty.** Coverage 95.3% (primary) and 92.5% (secondary): neither is off from 90%.
+  This rests on 14 calibration cells. Over 100 other random splits, secondary coverage fell
+  below 80% in 17 of them. Holding out 14 cells also raises point error (14.0 and 12.4%).
+- **Earliness.** 100 cycles is the earliest count meeting 12% on both test sets. The primary
+  test alone passes at 75 (11.8%); the secondary misses there (13.1%).
+- **Transfer.** The 78.8% error on gentle-start cells was traced before being accepted. It is
+  mostly b2c1, whose error ran from 95% to 14,460% depending on the random 32 training cells.
+  Same mechanism as Phase 2: fast-start cells fade little by cycle 100, so b2c1 lies 46 of
+  their standard deviations out on fade slope and any slope weight is extrapolated. Without
+  b2c1 the gap is +6.1 points. Trained on all 84 fast-start cells there is no visible
+  penalty (10.8%), so small training sets are a large part of it.
+- **Baseline.** Boosting fits the training cells far better (2.0% vs 6.9%) but does not
+  predict better: no clear difference on the primary test, worse on the secondary.

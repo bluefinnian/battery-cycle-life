@@ -1,0 +1,4 @@
+test_group,cells,n,within,transfer,gap,gap_lo,gap_hi,transfer_all_cells,n_other
+Gentle start (< 5C),all cells,40,14.34,78.75,64.411,2.846,183.659,17.241,84
+Gentle start (< 5C),excl. b2c1,39,11.075,17.151,6.075,2.058,10.985,10.8,84
+Fast start (>= 5C),all cells,84,9.645,9.612,-0.033,-1.325,1.287,10.227,40

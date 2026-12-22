@@ -50,15 +50,15 @@ def raw(cell: dict, last: int) -> dict[str, np.ndarray]:
     return {"QD": cell["summary"]["QD"][w], "IR": cell["summary"]["IR"][w], "TI": cell["T_integral"][w]}
 
 
-def delta_q_features(cell: dict, last: int) -> dict[str, float]:
-    """Summary statistics of deltaQ(V) = Q_last(V) - Q_10(V).
+def delta_q_features(cell: dict, last: int, base: int = BASE_CYCLE) -> dict[str, float]:
+    """Summary statistics of deltaQ(V) = Q_last(V) - Q_base(V); the paper uses 100 and 10.
 
     SI Table 1, "deltaQ100-10(V) features"; formulas in SI Note 1. Each is the log10 of
     an absolute value: minimum, variance (p - 1 denominator), skewness and kurtosis.
     SI Note 1 prints the skewness denominator without 1/p, which only shifts the log
     feature by a constant that the regression intercept absorbs.
     """
-    dq = cell["Qdlin"][row(last)].astype(float) - cell["Qdlin"][row(BASE_CYCLE)].astype(float)
+    dq = cell["Qdlin"][row(last)].astype(float) - cell["Qdlin"][row(base)].astype(float)
     d = dq - dq.mean()
     m2 = np.mean(d**2)
     return {
@@ -95,7 +95,8 @@ def other_features(cell: dict, series: dict[str, np.ndarray]) -> dict[str, float
     }
 
 
-def build_features(cells: list[dict], last: int = 100, repair: bool = True) -> pd.DataFrame:
+def build_features(cells: list[dict], last: int = 100, repair: bool = True,
+                   base: int = BASE_CYCLE) -> pd.DataFrame:
     """One row per cell, using cycles 2 to `last` only."""
     rows = []
     for c in cells:
@@ -103,6 +104,6 @@ def build_features(cells: list[dict], last: int = 100, repair: bool = True) -> p
         rows.append({
             "cell_id": c["cell_id"], "split": c["split"], "batch": c["batch"],
             "policy": c["policy"], "cycle_life": c["cycle_life"],
-            **delta_q_features(c, last), **fade_features(series["QD"]), **other_features(c, series),
+            **delta_q_features(c, last, base), **fade_features(series["QD"]), **other_features(c, series),
         })
     return pd.DataFrame(rows).set_index("cell_id")

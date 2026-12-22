@@ -1,0 +1,5 @@
+Split,n,full,boost,boost_lo,boost_hi,gap,gap_lo,gap_hi,cv_rmse_full,cv_rmse_boost,boost_params
+Train,41,6.923,2.0144,1.5109,2.5527,-4.9086,-6.2575,-3.6182,0.0446,0.0692,"rate 0.1, depth 1, leaf 1, 228 trees"
+Primary test,43,11.0149,10.1344,6.1084,16.211,-0.8805,-3.1391,1.4282,0.0446,0.0692,"rate 0.1, depth 1, leaf 1, 228 trees"
+"Primary test, excl. b2c1",42,8.0677,7.5973,5.6567,9.6866,-0.4704,-2.6986,1.7322,0.0446,0.0692,"rate 0.1, depth 1, leaf 1, 228 trees"
+Secondary test,40,11.0192,13.1582,10.1994,16.315,2.1389,0.1503,4.2906,0.0446,0.0692,"rate 0.1, depth 1, leaf 1, 228 trees"

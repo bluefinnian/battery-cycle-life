@@ -6,6 +6,7 @@ import matplotlib
 matplotlib.use("Agg")
 import matplotlib.pyplot as plt
 import matplotlib.ticker
+import pandas as pd
 from matplotlib.cm import ScalarMappable
 from matplotlib.colors import LinearSegmentedColormap, LogNorm
 
@@ -99,15 +100,69 @@ def predicted_vs_actual(predictions, model: str = "Full"):
     return fig
 
 
+def coverage(intervals, summary):
+    """90% prediction interval for every test cell, sorted by predicted life."""
+    use_style()
+    fig, axes = plt.subplots(1, 2, figsize=(10, 4.6), sharey=True, gridspec_kw={"wspace": 0.06})
+    for ax, key, row in zip(axes, ("primary", "secondary"), summary.itertuples()):
+        d = intervals[intervals["split"] == key].sort_values("predicted").reset_index(drop=True)
+        ax.vlines(d.index, d["low"], d["high"], color="#b6d5f8", lw=4, label="90% prediction interval")
+        for hit, color, marker, label in ((True, "#0e3d7e", "o", "Observed, inside"),
+                                          (False, "#f47230", "D", "Observed, outside")):
+            m = d["covered"] == hit
+            ax.scatter(d.index[m], d.loc[m, "cycle_life"], s=30, color=color, marker=marker,
+                       edgecolor="white", linewidth=0.7, zorder=3, label=label)
+        ax.set_title(f"{row.Split}: {row.covered} of {row.n} covered ({row.coverage:.1f}%)")
+        ax.set(yscale="log", xlabel="Test cells, sorted by predicted life", xticks=[])
+        ax.grid(axis="x", visible=False)
+        ax.yaxis.set_major_locator(matplotlib.ticker.FixedLocator([150, 300, 500, 1000, 2000]))
+        ax.yaxis.set_major_formatter(lambda v, _: f"{v:,.0f}")
+        ax.yaxis.set_minor_locator(matplotlib.ticker.NullLocator())
+    axes[0].set_ylabel("Cycle life (cycles)")
+    axes[1].legend(loc="lower right", fontsize=9)
+    return fig
+
+
+def earliness_curve(curve):
+    """Test error against the number of early cycles the model sees."""
+    use_style()
+    fig, ax = plt.subplots(figsize=(7.5, 4.6))
+    curve = curve[curve["rule"] == "scaled base"]
+    for key, dodge in (("primary", -0.7), ("secondary", 0.7)):
+        label, color, marker = SPLITS[key]
+        d = curve[curve["Split"] == label]
+        ax.errorbar(d["cycles"] + dodge, d["error"], yerr=[d["error"] - d["lo"], d["hi"] - d["error"]],
+                    color=color, marker=marker, ms=7, mec="white", mew=0.9, lw=2, elinewidth=1.2,
+                    capsize=3, label=f"{label} (95% CI)")
+    ax.axhline(12, color=MUTED, lw=1.3, ls=(0, (6, 4)), zorder=1)
+    ax.text(8, 11.6, "Good enough: 12%", color=MUTED, fontsize=9, va="top")
+    ax.set(xlabel="Early cycles used", ylabel="Mean percent error (%)", ylim=(0, 32), xlim=(6, 104),
+           xticks=[10, 20, 30, 50, 75, 100], title="Test error against cycles of data used")
+    ax.grid(axis="x", visible=False)
+    ax.legend(loc="upper right", fontsize=9)
+    return fig
+
+
 def save(fig, name: str) -> None:
     FIGURES.mkdir(exist_ok=True)
     fig.savefig(FIGURES / f"{name}.png")
     plt.close(fig)
 
 
-if __name__ == "__main__":
-    from battery.reproduce import run
+def draw_all() -> list[str]:
+    """Draw every figure from saved results and the processed cells."""
+    results = ROOT / "results"
+    figures = {
+        "capacity_fade": capacity_fade(load_cells()),
+        "predicted_vs_actual": predicted_vs_actual(pd.read_csv(results / "predictions.csv", index_col=0)),
+        "coverage": coverage(pd.read_csv(results / "conformal_intervals.csv", index_col=0),
+                             pd.read_csv(results / "conformal_coverage.csv")),
+        "earliness": earliness_curve(pd.read_csv(results / "earliness.csv")),
+    }
+    for name, fig in figures.items():
+        save(fig, name)
+    return list(figures)
 
-    save(capacity_fade(load_cells()), "capacity_fade")
-    save(predicted_vs_actual(run()[1]), "predicted_vs_actual")
-    print("figures/capacity_fade.png, figures/predicted_vs_actual.png")
+
+if __name__ == "__main__":
+    print("figures:", ", ".join(draw_all()))

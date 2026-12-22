@@ -1,0 +1,45 @@
+rule,cycles,base,Split,error,lo,hi,cv_rmse
+scaled base,10,2,Train,10.5268,7.4163,14.2777,0.0849
+scaled base,10,2,Primary test,18.2746,12.3306,26.599,0.0849
+scaled base,10,2,"Primary test, excl. b2c1",14.9552,11.5504,18.6795,0.0849
+scaled base,10,2,Secondary test,26.2961,22.1129,30.6481,0.0849
+scaled base,20,2,Train,9.5366,6.8661,12.6178,0.0785
+scaled base,20,2,Primary test,17.3878,11.9547,24.5782,0.0785
+scaled base,20,2,"Primary test, excl. b2c1",14.5667,11.2629,18.2444,0.0785
+scaled base,20,2,Secondary test,25.3862,21.1479,29.8885,0.0785
+scaled base,30,3,Train,10.0656,7.0925,13.3639,0.0824
+scaled base,30,3,Primary test,14.9015,9.104,23.3521,0.0824
+scaled base,30,3,"Primary test, excl. b2c1",11.4213,8.3922,14.8968,0.0824
+scaled base,30,3,Secondary test,22.2135,17.9287,26.7784,0.0824
+scaled base,50,5,Train,9.4517,7.063,12.1422,0.0669
+scaled base,50,5,Primary test,13.3908,7.9296,21.6216,0.0669
+scaled base,50,5,"Primary test, excl. b2c1",9.9937,7.3269,13.0378,0.0669
+scaled base,50,5,Secondary test,17.1768,13.1971,21.4794,0.0669
+scaled base,75,8,Train,8.1001,6.2942,10.2837,0.0559
+scaled base,75,8,Primary test,11.7915,6.4252,20.3748,0.0559
+scaled base,75,8,"Primary test, excl. b2c1",8.0202,5.8992,10.2943,0.0559
+scaled base,75,8,Secondary test,13.0825,10.0886,16.3244,0.0559
+scaled base,100,10,Train,6.923,5.6877,8.1928,0.0446
+scaled base,100,10,Primary test,11.0149,6.6523,17.8324,0.0446
+scaled base,100,10,"Primary test, excl. b2c1",8.0677,6.2532,10.1153,0.0446
+scaled base,100,10,Secondary test,11.0192,8.2591,14.1226,0.0446
+fixed base 10,20,10,Train,10.6707,7.2471,14.9514,0.0907
+fixed base 10,20,10,Primary test,18.8802,10.4148,31.9633,0.0907
+fixed base 10,20,10,"Primary test, excl. b2c1",13.3252,9.5509,17.4412,0.0907
+fixed base 10,20,10,Secondary test,25.2482,20.9643,29.7562,0.0907
+fixed base 10,30,10,Train,9.9273,7.0557,13.1284,0.0825
+fixed base 10,30,10,Primary test,16.3245,9.9111,25.5716,0.0825
+fixed base 10,30,10,"Primary test, excl. b2c1",12.5871,9.1396,16.3908,0.0825
+fixed base 10,30,10,Secondary test,19.2875,14.9097,23.9087,0.0825
+fixed base 10,50,10,Train,8.8643,6.7723,11.0294,0.0633
+fixed base 10,50,10,Primary test,15.1653,8.8671,24.4633,0.0633
+fixed base 10,50,10,"Primary test, excl. b2c1",11.2974,8.1981,14.8153,0.0633
+fixed base 10,50,10,Secondary test,13.8657,11.1155,16.8854,0.0633
+fixed base 10,75,10,Train,6.458,4.8793,8.2735,0.0451
+fixed base 10,75,10,Primary test,11.4493,6.6614,18.9056,0.0451
+fixed base 10,75,10,"Primary test, excl. b2c1",8.2761,6.1978,10.5377,0.0451
+fixed base 10,75,10,Secondary test,13.1546,10.2825,16.2957,0.0451
+fixed base 10,100,10,Train,6.923,5.6877,8.1928,0.0446
+fixed base 10,100,10,Primary test,11.0149,6.6523,17.8324,0.0446
+fixed base 10,100,10,"Primary test, excl. b2c1",8.0677,6.2532,10.1153,0.0446
+fixed base 10,100,10,Secondary test,11.0192,8.2591,14.1226,0.0446

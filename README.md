@@ -2,13 +2,14 @@
 
 **From a cell's first 100 cycles, this model predicts how many it will last with 11.0% mean
 error on each of two held-out test sets (8.1% on the first without its one anomalous cell),
-close to the published benchmark.** Actual lifetimes ran from 148 to 2,237 cycles.
+close to the published benchmark.** Actual lifetimes ran from 148 to 2,237 cycles. Stopping tests
+at 100 cycles would cut tester time by about 87%: roughly 4 days per cell instead of 26.
 
 ![Predicted against observed cycle life](figures/predicted_vs_actual.png)
 
 I reproduced Severson, Attia et al. (*Nature Energy*, 2019) from the raw data with my own
-model code, then added prediction intervals, an earliness curve, a transfer test and a
-gradient boosting baseline.
+model code. I then tested it on a batch it had never seen, added prediction intervals and a
+warning flag, and built a tool that estimates cell life from manufacturing choices.
 
 ## Results
 
@@ -37,6 +38,46 @@ to one model weight: [results/reproduction.md](results/reproduction.md).
 
 ![Test error against early cycles used](figures/earliness.png)
 
+## Test on a batch it had never seen
+
+I froze the model, then ran it once on 45 newer cells of the same type. **It failed: 55.5% error.**
+A warning flag I had added beforehand marked all 45 cells as unlike the training data and named the
+feature responsible. That led to a bug: my data filter missed clocks that jump backward, which
+every new cell has and which left the original 124 cells unaffected.
+
+With the filter fixed and the model unchanged, error is 12.7%, just over my 12% target. This second
+number came after seeing the first, so it is weaker evidence. Predictions still run 10% high. The
+batch's authors saw the same bias and attributed it to longer storage before testing.
+
+![Unseen batch, before and after the fix](figures/unseen.png)
+
+## Tool: cell life from manufacturing choices
+
+Open `tool/index.html` in a browser and move the sliders, or run
+`.venv/bin/python -m battery.tool --help`. It has two parts, which describe different cells:
+
+- **Formation, from measured data.** Predicts cycle life from six settings of the first factory
+  charge, using 178 lab-made NMC532/graphite cells. Median error is 10.4% on recipes it never saw
+  and 13.8% in the worst of five groups (published: 11.06% and 11.35%).
+- **Electrode design, from simulation.** Shows how loading, N/P ratio, porosity, particle size and
+  charge rate change aging against a reference cell. These are physics simulations (PyBaMM), not
+  validated against real cells, so read them as trends and not lifetimes.
+  Negative particle size mattered most: 10 µm particles instead of 5.86 µm gave 2.7x the simulated
+  fade over 100 cycles. Charging at 2C instead of 1C gave 1.3x.
+
+![Simulated effect of electrode design](figures/design_effects.png)
+
+## What changes inside the cell
+
+By cycle 100, short-lived cells already show a lower, shifted peak in the dQ/dV curve, while their
+capacity has barely moved. The size of that shift tracks cycle life (rank correlation 0.81). This is
+consistent with loss of active material in the negative electrode, though fast discharge data
+cannot prove it.
+
+![dQ/dV at cycles 10 and 100](figures/dqdv.png)
+
+Details for these three sections: [results/improvements.md](results/improvements.md).
+
 ## Method
 
 - **Data.** 124 commercial LFP/graphite cells (A123, 1.1 Ah), fast-charged under many
@@ -51,8 +92,10 @@ to one model weight: [results/reproduction.md](results/reproduction.md).
 
 ## Reproduce it
 
-Needs Python 3.11, curl and about 9 GB of disk. The second command downloads and verifies the
-data. The third rebuilds every table and figure from the raw files in a few minutes.
+Needs Python 3.11, curl and about 12 GB of disk. The second command downloads and verifies the
+data. The third rebuilds every table and figure from the raw files in a few minutes. The one exception
+is the electrode simulations: their saved results are used, and `.venv/bin/python -m battery.design`
+reruns them in about 35 minutes.
 
 ```bash
 python3.11 -m venv .venv && .venv/bin/pip install -r requirements.txt
@@ -64,8 +107,9 @@ Random seed: 42. Tests: `.venv/bin/python -m pytest`.
 
 ## Limitations
 
-- One cell type, one temperature (30 °C) and lab cycling. Nothing here shows it works on other
-  chemistries or field data.
+- The early-cycle model covers one cell type, one temperature (30 °C) and lab cycling. Nothing here
+  shows it works on other chemistries or field data.
+- On the unseen batch, the 90% intervals held only 31 of 45 cells even after the fix.
 - Small samples. The Full model's 95% interval on the primary test is 6.7 to 17.8%.
 - The interval widths rest on 14 calibration cells. Across 100 other random splits, coverage on
   the secondary test fell below 80% in 17.
@@ -81,3 +125,8 @@ life before capacity degradation", *Nature Energy* 4, 383-391 (2019),
 merges and split indices follow the authors' public
 [data-loading notebook](https://github.com/rdbraatz/data-driven-prediction-of-battery-cycle-life-before-capacity-degradation).
 Their licensed modeling code was not used.
+
+Unseen batch: Attia et al., *Nature* 578, 397-402 (2020). Formation data: Cui et al., *Joule* (2024),
+as processed by Rhyu et al., *Joule* 9, 101884 (2025),
+[Zenodo 14916092](https://doi.org/10.5281/zenodo.14916092), CC BY 4.0. Simulator:
+[PyBaMM](https://www.pybamm.org) with the O'Kane et al. (2022) parameters.

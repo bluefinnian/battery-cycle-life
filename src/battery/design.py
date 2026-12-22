@@ -9,12 +9,15 @@ Regenerate the sweep with:  python -m battery.design
 from __future__ import annotations
 
 import gc
+import hashlib
+import json
+import multiprocessing
 import os
 
 os.environ["PYBAMM_DISABLE_TELEMETRY"] = "true"  # PyBaMM reports usage by default
 
 import sys
-from concurrent.futures import ProcessPoolExecutor, as_completed
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
@@ -24,6 +27,9 @@ from battery import SEED
 from battery.load import ROOT
 
 SWEEP = ROOT / "results" / "design_sweep.csv"
+EDGES = ROOT / "results" / "design_edges.csv"
+PARTIAL = ROOT / "data" / "processed" / "design_partial.jsonl"
+STALL_S = 1800  # no simulation finishing for this long means the pool has stalled
 FARADAY = 96485.0
 CYCLES = 100
 BLOCK = 14
@@ -138,19 +144,47 @@ def designs(n: int) -> list[dict]:
     return [REFERENCE] + [dict(zip(INPUTS, map(float, row))) for row in points]
 
 
-def sweep(n: int = 96, workers: int = 5) -> pd.DataFrame:
-    """Simulate the reference and n designs. About 0.5 GB of memory per worker."""
+def _numbered(job: tuple[int, dict]) -> tuple[int, dict]:
+    return job[0], simulate(job[1])
+
+
+def edge_designs() -> list[dict]:
+    """Each input at the bottom and top of its range, the others at the reference."""
+    return [{**REFERENCE, k: v[end]} for k, v in INPUTS.items() for end in (1, 2)]
+
+
+def run(todo: list[dict], out: Path, workers: int = 5) -> pd.DataFrame:
+    """Simulate every design and save the table, using up to about 0.7 GB of memory per worker.
+
+    Each simulation gets a fresh process, so memory cannot build up. Finished ones are saved at
+    once, and a restarted run reuses them if this file and the list of designs are unchanged.
+    """
+    code = hashlib.sha256(Path(__file__).read_bytes() + json.dumps(todo).encode()).hexdigest()
     done = {}
-    with ProcessPoolExecutor(workers, max_tasks_per_child=5) as pool:
-        jobs = {pool.submit(simulate, d): k for k, d in enumerate(designs(n))}
-        for job in as_completed(jobs):
-            done[jobs[job]] = job.result()
-            print(f"{len(done)}/{n + 1}", flush=True)
-    out = pd.DataFrame([done[k] for k in sorted(done)])
-    out.round(6).to_csv(SWEEP, index_label="design")
-    return out
+    if PARTIAL.exists():
+        rows = [json.loads(line) for line in PARTIAL.read_text().splitlines() if line.endswith("}")]
+        done = {r["design"]: r["result"] for r in rows if r["code"] == code}
+    PARTIAL.parent.mkdir(parents=True, exist_ok=True)
+    left = [(k, d) for k, d in enumerate(todo) if k not in done]
+    # Not ProcessPoolExecutor(max_tasks_per_child=...): on Python 3.11 it hangs once every
+    # worker has been retired.
+    with multiprocessing.get_context("spawn").Pool(workers, maxtasksperchild=1) as pool, PARTIAL.open("a") as log:
+        results = pool.imap_unordered(_numbered, left)
+        for _ in left:
+            k, done[k] = results.next(timeout=STALL_S)
+            # Newline first, so a line cut off by a crash stays on its own.
+            log.write("\n" + json.dumps({"code": code, "design": k, "result": done[k]}))
+            log.flush()
+            print(f"{len(done)}/{len(todo)}", flush=True)
+    table = pd.DataFrame([done[k] for k in sorted(done)])
+    table.round(6).to_csv(out, index_label="design")
+    PARTIAL.unlink()
+    return table
 
 
 if __name__ == "__main__":
-    done = sweep(int(sys.argv[1]) if len(sys.argv) > 1 else 96)
-    print(done["status"].value_counts().to_string())
+    part = sys.argv[1] if len(sys.argv) > 1 else "all"
+    if part in ("all", "sweep"):
+        print(run(designs(96), SWEEP)["status"].value_counts().to_string())
+    if part in ("all", "edges"):
+        print(run(edge_designs(), EDGES)["status"].value_counts().to_string())

@@ -249,8 +249,9 @@ def design_effects(effects, count: int):
     ax.set_yticks(range(len(order)), names, fontsize=9)
     ax.set(xscale="log", xlabel="Capacity fade relative to the reference cell (log scale)",
            title=f"Simulated effect of electrode design on aging ({count} simulations)")
+    ax.set_xticks([0.8, 1, 1.5, 2, 2.5], minor=False)
+    ax.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
     ax.xaxis.set_major_formatter(lambda x, _: f"{x:g}x")
-    ax.xaxis.set_minor_formatter(matplotlib.ticker.NullFormatter())
     ax.grid(axis="y", visible=False)
     ax.legend(loc="lower right", fontsize=9)
     return fig
@@ -277,7 +278,7 @@ def draw_all() -> list[str]:
                                [pd.read_csv(results / f"{n}_summary.csv", index_col=0) for n in ("unseen", "unseen_fixed")]),
         "formation": formation_fit(pd.read_csv(results / "formation_predictions.csv", index_col=0)),
         "design_effects": design_effects(pd.read_csv(results / "design_effects.csv"),
-                                         len(pd.read_csv(results / "design_sweep.csv"))),
+                                         len(pd.read_csv(results / "design_edges.csv"))),
     }
     for name, fig in figures.items():
         save(fig, name)

@@ -280,5 +280,17 @@ Lesson: with one feature reading one sensor, a range check at load time would ha
 - **Electrode sweep, first attempt stopped.** The simulator kept every cycle in memory, about 4 GB per
   design, and filled the machine. It now runs in 14-cycle blocks that pass on only the final state
   (about 0.7 GB peak). Over 44 cycles both ways give the same fade (0.1882% and 0.1883%).
+- **Electrode sweep, second attempt hung.** It stopped at 25 of 97 and sat idle for 13 hours. On
+  Python 3.11, `ProcessPoolExecutor(max_tasks_per_child=5)` stops replacing retired workers, so 5
+  workers did 5 jobs each and then nothing. Trivial jobs hang at the same count. Results were saved
+  only at the end, so those 25 were lost. The sweep now gives each design a fresh process from
+  `multiprocessing.Pool`, saves each result as it finishes, resumes if stopped, and raises an error
+  if nothing finishes for 30 minutes. Designs, seed and physics are unchanged.
+- **Electrode sweep result.** All 97 designs finished 100 cycles, in 30 minutes. The fast model's
+  cross-validated error in fade is 2.6% median, 7.9% at the 90th percentile.
+- **Range ends were worse than that (post-hoc fix).** Its one-input-at-a-time table was checked
+  against new direct simulations and was off by up to 10% (1.46x against 1.35x for 2C charging).
+  The table, chart and README now use 14 direct simulations, and the tool's final fit includes them.
+  After that it is within 5% at every end, but it has seen those points, so 10% is the fair figure.
 - **Tool page.** Its JavaScript was compared with Python at 122 formation settings and 61 designs;
   the largest relative difference was 0.002%.

@@ -1,8 +1,8 @@
 """Second-round analyses and their report, results/improvements.md.
 
 Run with:  python -m battery.improve
-The electrode simulations are read from results/design_sweep.csv; to redo them (about half an
-hour) run python -m battery.design first.
+The electrode simulations are read from results/design_sweep.csv and design_edges.csv; to redo
+them (about 35 minutes) run python -m battery.design first.
 """
 from __future__ import annotations
 
@@ -35,7 +35,7 @@ def report() -> None:
 
     first, fixed = read("unseen_summary"), read("unseen_fixed_summary")
     e, t, folds = read("electrochemistry"), read("time_saved")["value"], read("formation_folds")
-    check, sweep, eff = read("design_surrogate"), read("design_sweep"), pd.read_csv(RESULTS / "design_effects.csv")
+    check, sweep, eff = read("design_surrogate"), tool.load_runs(), pd.read_csv(RESULTS / "design_effects.csv")
     f = folds["predicted"]
     ok = (sweep["status"] == "ok").sum()
     lines = [
@@ -91,8 +91,9 @@ def report() -> None:
         f"cells. On recipes held out in five groups, median error is {f.median():.1f}% and the worst group {f.max():.1f}%.",
         f"The best published settings-only model has {formation.PUBLISHED['median']}% and {formation.PUBLISHED['max']}% on the same groups.",
         f"Guessing the typical life gives {folds['constant'].median():.1f}%. It underestimates the longest-lived cells.", "",
-        f"**Electrode design (simulated).** {ok} of {len(sweep)} simulated designs finished 100 cycles. Moving one input",
-        "across its range with the rest at the reference changes simulated capacity fade as follows:", "",
+        f"**Electrode design (simulated).** {ok} of {len(sweep)} simulated designs finished 100 cycles: 97 spread",
+        "across the ranges, then 14 with one input at an end of its range and the rest at the reference.",
+        "Fade in those 14, against the reference:", "",
         "| Input | Lowest | Fade | Highest | Fade |", "|---|---|---|---|---|",
     ]
     for k, g in eff.groupby("input", sort=False):
@@ -101,7 +102,9 @@ def report() -> None:
         lines.append(f"| {label}{f' ({unit})' if unit else ''} | {lo['value']:g} | {lo['fade_pct']:.2f}x | {hi['value']:g} | {hi['fade_pct']:.2f}x |")
     lines += [
         "", f"The fast model matches the simulator's fade to a median {check.loc['fade_pct', 'median_error_pct']:.1f}% "
-        f"(90th percentile {check.loc['fade_pct', 'p90_error_pct']:.1f}%). That says nothing",
+        f"(90th percentile {check.loc['fade_pct', 'p90_error_pct']:.1f}%).",
+        f"At the ends of the ranges it was off by up to {check.loc['fade_pct', 'edge_max_error_pct']:.0f}%, so those 14 simulations were added to",
+        "its final fit (post-hoc). None of this says anything",
         "about real cells: no measured data here links electrode design to aging, and the simulated",
         "chemistry (NMC811/graphite-silicon) differs from both measured datasets.", "",
     ]

@@ -1,9 +1,12 @@
+import hashlib
 import json
+from pathlib import Path
 
 import numpy as np
 import pandas as pd
 import pytest
 
+from battery import design
 from battery.features import FULL, build_features, fill
 from battery.formation import SETTINGS, load_formation
 from battery.frozen import load_frozen, predict
@@ -57,6 +60,19 @@ def test_reference_design_reproduces_published_parameters():
         assert ours[k] == pytest.approx(theirs[k], rel=0.005)
 
 
+def test_stopped_sweep_resumes_from_saved_results(tmp_path, monkeypatch):
+    out, todo = tmp_path / "sweep.csv", design.designs(2)
+    monkeypatch.setattr(design, "PARTIAL", tmp_path / "partial.jsonl")
+    code = hashlib.sha256(Path(design.__file__).read_bytes() + json.dumps(todo).encode()).hexdigest()
+    rows = [{"code": code, "design": k, "result": {**d, "status": "ok", "fade_pct": float(k)}}
+            for k, d in enumerate(todo)]
+    cut_off = '{"code": "' + code[:9]
+    design.PARTIAL.write_text("\n".join([cut_off] + [json.dumps(r) for r in rows]))
+    table = design.run(todo, out, workers=1)  # every design is saved, so nothing is simulated
+    assert table["fade_pct"].tolist() == [0, 1, 2]
+    assert out.exists() and not design.PARTIAL.exists()
+
+
 def test_tool_rejects_values_outside_the_data():
     from battery.tool import predict_design, predict_formation
 
@@ -64,6 +80,14 @@ def test_tool_rejects_values_outside_the_data():
         predict_formation({"temp_c": 80})
     with pytest.raises(ValueError):
         predict_design({"np_ratio": 0.9})
+
+
+def test_tool_agrees_with_direct_simulations_at_the_range_ends():
+    from battery.tool import effects, predict_design
+
+    base = predict_design({})["fade_pct"]
+    for r in effects().itertuples():
+        assert predict_design({r.input: r.value})["fade_pct"] / base == pytest.approx(r.fade_pct, rel=0.05)
 
 
 def test_page_holds_the_current_models():

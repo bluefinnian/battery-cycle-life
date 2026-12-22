@@ -22,7 +22,7 @@ from sklearn.gaussian_process.kernels import RBF, ConstantKernel, WhiteKernel
 from sklearn.model_selection import KFold
 
 from battery import SEED
-from battery.design import INPUTS, REFERENCE, SWEEP
+from battery.design import EDGES, INPUTS, REFERENCE, SWEEP
 from battery.formation import RESULTS, SETTINGS, design_matrix, load_formation, search
 from battery.load import ROOT
 
@@ -94,6 +94,11 @@ def load_sweep() -> pd.DataFrame:
     return pd.read_csv(SWEEP, index_col=0)
 
 
+def load_runs() -> pd.DataFrame:
+    """Every simulation: the sweep, then each input alone at both ends of its range."""
+    return pd.concat([load_sweep(), pd.read_csv(EDGES, index_col=0)], ignore_index=True)
+
+
 def _unit(x) -> np.ndarray:
     low, high = np.array([v[1:] for v in INPUTS.values()]).T
     return (np.asarray(x, float) - low) / (high - low)
@@ -119,23 +124,30 @@ def _value(y, output: str):
 
 @functools.cache
 def surrogates() -> dict[str, GaussianProcessRegressor]:
-    d = load_sweep().query("status == 'ok'")
+    d = load_runs().query("status == 'ok'")
     return {o: fit_surrogate(_unit(d[list(INPUTS)]), _target(d, o)) for o in DESIGN_OUTPUTS}
 
 
 def surrogate_check() -> pd.DataFrame:
-    """10-fold error of the fast model against the simulator. Says nothing about real cells."""
+    """Error of the fast model against the simulator. Says nothing about real cells.
+
+    10-fold on the sweep, then on the 14 edge designs with a model that has seen only the sweep.
+    """
     d = load_sweep().query("status == 'ok'")
+    edge = load_runs().iloc[len(load_sweep()):].query("status == 'ok'")
     x, rows = _unit(d[list(INPUTS)]), []
     for o in DESIGN_OUTPUTS:
         y, p = _target(d, o), np.empty(len(d))
         for a, b in KFold(10, shuffle=True, random_state=SEED).split(x):
             p[b] = fit_surrogate(x[a], y[a]).predict(x[b])
         actual, predicted = _value(y, o), _value(p, o)
+        at_edge = _value(fit_surrogate(x, y).predict(_unit(edge[list(INPUTS)])), o) / edge[o].to_numpy() - 1
         rows.append({"output": o, "designs": len(d),
                      "median_error_pct": 100 * np.median(np.abs(predicted / actual - 1)),
                      "p90_error_pct": 100 * np.quantile(np.abs(predicted / actual - 1), 0.9),
-                     "r2": 1 - ((y - p) ** 2).sum() / ((y - y.mean()) ** 2).sum()})
+                     "r2": 1 - ((y - p) ** 2).sum() / ((y - y.mean()) ** 2).sum(),
+                     "edge_median_error_pct": 100 * np.median(np.abs(at_edge)),
+                     "edge_max_error_pct": 100 * np.abs(at_edge).max()})
     return pd.DataFrame(rows).set_index("output")
 
 
@@ -149,11 +161,12 @@ def predict_design(design: dict) -> dict[str, float]:
 
 
 def effects() -> pd.DataFrame:
-    """Each design input moved across its range with the others at the reference."""
-    base = predict_design({})
+    """Each design input at both ends of its range, simulated directly, relative to the reference."""
+    base, edge = load_sweep().iloc[0], pd.read_csv(EDGES, index_col=0)
+    names = [(k, end, v) for k, (_, low, high) in INPUTS.items() for end, v in (("low", low), ("high", high))]
     return pd.DataFrame([
-        {"input": k, "end": end, "value": v, **{o: predict_design({k: v})[o] / base[o] for o in DESIGN_OUTPUTS}}
-        for k, (_, low, high) in INPUTS.items() for end, v in (("low", low), ("high", high))])
+        {"input": k, "end": end, "value": v, **{o: row[o] / base[o] for o in DESIGN_OUTPUTS}}
+        for (k, end, v), (_, row) in zip(names, edge.iterrows(), strict=True)])
 
 
 # ---- page ----------------------------------------------------------------------------------
@@ -170,7 +183,7 @@ def payload() -> dict:
         gps[o] = {"label": DESIGN_OUTPUTS[o][0], "log": DESIGN_OUTPUTS[o][1], "c": k.k1.k1.constant_value,
                   "len": np.atleast_1d(k.k1.k2.length_scale).tolist(), "alpha": gp.alpha_.ravel().tolist(),
                   "mean": float(gp._y_train_mean), "sd": float(gp._y_train_std)}
-    sweep = load_sweep()
+    runs = load_runs()
     folds = pd.read_csv(RESULTS / "formation_folds.csv")["predicted"]
     x = design_matrix(r)
     return {
@@ -187,9 +200,9 @@ def payload() -> dict:
             "inputs": [{"key": k, "label": DESIGN_LABELS[k][0], "unit": DESIGN_LABELS[k][1],
                         "min": v[1], "max": v[2], "step": 0.01 if v[2] < 3 else 0.05, "value": v[0]}
                        for k, v in INPUTS.items()],
-            "x": _unit(sweep.query("status == 'ok'")[list(INPUTS)]).round(8).tolist(), "gps": gps,
-            "failed": _unit(sweep.query("status != 'ok'")[list(INPUTS)]).round(4).tolist(),
-            "count": len(sweep),
+            "x": _unit(runs.query("status == 'ok'")[list(INPUTS)]).round(8).tolist(), "gps": gps,
+            "failed": _unit(runs.query("status != 'ok'")[list(INPUTS)]).round(4).tolist(),
+            "count": len(runs),
         },
     }
 

@@ -34,3 +34,23 @@ def test_contribution_numbers():
     assert f"primary test ({b['Primary test']:.1f}%) and worse on the secondary ({b['Secondary test']:.1f}%)" in README
     many = pd.read_csv(R / "conformal_100_splits.csv")["secondary"]
     assert f"below 80% in {(many < 0.8).sum()}." in README
+
+
+def test_improvement_numbers():
+    first, fixed = (pd.read_csv(R / f"{n}_summary.csv", index_col=0).loc["unseen"] for n in ("unseen", "unseen_fixed"))
+    assert f"It failed: {first['error']:.1f}% error" in README
+    assert first["flagged"] == first["cells"] == 45
+    assert f"error is {fixed['error']:.1f}%, just over my 12% target" in README
+    assert f"still run {fixed['bias']:.0f}% high" in README
+    assert f"held only {fixed['covered']:.0f} of 45 cells" in README
+    t = pd.read_csv(R / "time_saved.csv", index_col=0)["value"]
+    assert (f"about {t['saved_pct']:.0f}%: roughly {t['median_days_100_cycles']:.0f} days per cell "
+            f"instead of {t['median_days_to_end_of_life']:.0f}") in README
+    f = pd.read_csv(R / "formation_folds.csv")["predicted"]
+    assert f"Median error is {f.median():.1f}% on recipes it never saw and {f.max():.1f}% in the worst" in README
+    shift = pd.read_csv(R / "electrochemistry.csv", index_col=0).loc["peak_shift_mv", "spearman"]
+    assert f"(rank correlation {shift:.2f})" in README
+    e = pd.read_csv(R / "design_effects.csv").set_index(["input", "end"])["fade_pct"]
+    assert e.idxmax() == ("neg_radius_um", "high")
+    assert f"gave {e['neg_radius_um', 'high']:.1f}x the simulated fade" in README
+    assert f"instead of 1C gave {e['charge_c', 'high']:.1f}x" in README

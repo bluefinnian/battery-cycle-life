@@ -174,3 +174,10 @@ groups, so batch effects are part of the measured shift.
   penalty (10.8%), so small training sets are a large part of it.
 - **Baseline.** Boosting fits the training cells far better (2.0% vs 6.9%) but does not
   predict better: no clear difference on the primary test, worse on the secondary.
+
+## Phase 4: reproducibility check, 2026-12-22
+
+The README's three commands were run in a fresh clone with a new environment, starting from
+the raw files. Every file in `results/` and `figures/` came out byte-identical to the
+committed version, and all 23 tests passed. The notebook took about 3.5 minutes. One raw file
+was cut short beforehand to confirm that the download step resumes and passes the checksum.

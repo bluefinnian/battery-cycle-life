@@ -1,0 +1,76 @@
+# Project log
+
+Running record of decisions, problems and checks. Newest entries go at the bottom.
+
+## 2026-12-21: sources checked
+
+- Read Table 1 and Methods in the MIT-hosted copy of the paper, plus the supplement.
+- **Brief corrected.** 8.6% secondary error is the Discharge model. Full is 10.7%.
+  See `results/paper_values.md`.
+- The paper's modeling code is licensed and was not obtained or viewed. Only the authors'
+  public "Load Data" notebook was read, for exclusions, merges and split indices.
+
+## Feature definitions in the supplement that differ from the plain wording of the brief
+
+From Supplementary Table 1 and Supplementary Note 1:
+
+- All deltaQ(V) features are log10 of absolute values, not only the variance.
+- Average charge time: the note's formula sums cycles 2 to 6 while the table calls it
+  "first 5 cycles". Its printed prefactor extracts as 1/6, which does not match a sum
+  of five terms. We use the plain mean of cycles 2-6.
+- The skewness denominator is printed without the 1/p factor. That only shifts the log
+  feature by a constant for fixed p, which a linear model's intercept absorbs.
+- The temperature integral is over time, from cycle 2 to cycle 100.
+- The paper offered 13 candidates to the Discharge model and 20 to the Full model; the
+  elastic net kept 6 and 9. The brief lists the kept features plus some others.
+
+## Phase 1: loading
+
+**Download check.** All three files match the server's size and multipart MD5.
+
+**Cycle numbering.** The files count cycles from 1, so cycle n is row n-1. The paper's
+analysis was in MATLAB (1-based), so its cycle 100 is row 99. Using Python index 100 would
+read cycle 101 and break the "first 100 cycles only" rule. `load.row()` does the mapping.
+In batch 1, cycle 1 is an all-zero placeholder, so features start at cycle 2.
+
+**Excluded cells (11).** Same list as the authors' public "Load Data" notebook.
+
+| Cell (batch, 0-based position) | Reason given in the notebook |
+|---|---|
+| b1c8, b1c10, b1c12, b1c13, b1c22 | Never reached 80% capacity |
+| b3c2, b3c23, b3c32, b3c37, b3c42, b3c43 | Noisy channel |
+
+The paper's Methods mention four noisy cells; the notebook drops six from batch 3. We
+follow the notebook because it yields the paper's 124 cells exactly (see check below).
+
+**Merged cells (5).** b2c7, b2c8, b2c9, b2c15 and b2c16 are later cycles of b1c0 to b1c4,
+not separate cells. Barcodes confirm each pair. Raw 46 + 48 + 46 = 140 entries, minus 5
+continuations, minus 11 exclusions = 124.
+
+**Split.** Batches 1 and 2 alternate primary test / train, with the last cell also primary
+test. Batch 3 is the secondary test.
+
+**Independent check.** Supplementary Table 9 was parsed to
+`tests/fixtures/paper_table_s9.csv`. All 124 cells match it on barcode, split, batch and
+cycle life (within 1 cycle).
+
+**Stored data.** Q(V) and the temperature integral are kept for cycles 1-110 only, to keep
+`cells.pkl` small. Summary data covers every cycle.
+
+**Glitches found in cycles 2-100 (raw values kept in cells.pkl).**
+
+| Cells | Problem | Feature it would corrupt |
+|---|---|---|
+| b1c1-4, b1c6, b1c7, b1c11, b1c16, b1c20, b1c21 | IR = 0 at cycle 12 or 13 | Minimum IR |
+| b1c0 (cycle 12), b1c18 (cycle 40) | Capacity spikes to 1.54 and 2.88 Ah | Max minus cycle-2 capacity; slope; intercept |
+| 14 batch 1 cells (cycle 12 or 13); b3c17 (cycle 16) | One interrupted, very long cycle | Temperature integral |
+| b1c18 (cycles 2-53) | Stray last time stamp up to ~65 h late in every cycle, inflating the integral up to ~75x | Temperature integral |
+| b1c5, b1c14, b1c15 (cycle 13) | 419-420 min charge time | None: only cycles 2-6 are used |
+
+Most trace to one interruption of about 6 hours that hit 14 batch 1 cells at cycle 12 or 13. How to treat
+these is a Checkpoint 1 decision, to be made before any model is run.
+
+**Policy labels.** Batch 3 names in the files end in "-newstructure". Four cells
+(b3c7, b3c10, b3c16, b3c45) are 4.8C(80%)-4.8C in the file but 4.36C(80%)-4.36C in
+Supplementary Table 9.
+Resolve before the Phase 3 transfer test.

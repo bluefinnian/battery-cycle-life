@@ -11,6 +11,8 @@ I reproduced Severson, Attia et al. (*Nature Energy*, 2019) from the raw data wi
 model code. I then tested it on a batch it had never seen, added prediction intervals and a
 warning flag, and built a tool that estimates cell life from manufacturing choices.
 
+**[Try the tool in your browser](https://bluefinnian.github.io/battery-cycle-life/tool/)**
+
 ## Results
 
 Mean percent error on cells the model never saw:
@@ -53,7 +55,7 @@ batch's authors saw the same bias and attributed it to longer storage before tes
 
 ## Tool: cell life from manufacturing choices
 
-Open `tool/index.html` in a browser and move the sliders, or run
+[Open the tool](https://bluefinnian.github.io/battery-cycle-life/tool/) and move the sliders. Offline, open `tool/index.html` or run
 `.venv/bin/python -m battery.tool --help`. It has two parts, which describe different cells:
 
 - **Formation, from measured data.** Predicts cycle life from six settings of the first factory
@@ -62,7 +64,7 @@ Open `tool/index.html` in a browser and move the sliders, or run
 - **Electrode design, from simulation.** Shows how loading, N/P ratio, porosity, particle size and
   charge rate change aging against a reference cell. These are physics simulations (PyBaMM), not
   validated against real cells, so read them as trends and not lifetimes.
-  Negative particle size mattered most: 10 µm particles instead of 5.86 µm gave 2.7x the simulated
+  Negative particle size mattered most: a 10 µm radius instead of 5.86 µm gave 2.7x the simulated
   fade over 100 cycles. Charging at 2C instead of 1C gave 1.3x.
 
 ![Simulated effect of electrode design](figures/design_effects.png)
@@ -130,3 +132,7 @@ Unseen batch: Attia et al., *Nature* 578, 397-402 (2020). Formation data: Cui et
 as processed by Rhyu et al., *Joule* 9, 101884 (2025),
 [Zenodo 14916092](https://doi.org/10.5281/zenodo.14916092), CC BY 4.0. Simulator:
 [PyBaMM](https://www.pybamm.org) with the O'Kane et al. (2022) parameters.
+
+## License
+
+The code is under the [MIT License](LICENSE). The datasets keep their owners' terms.

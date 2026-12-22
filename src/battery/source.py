@@ -14,6 +14,7 @@ FILE_IDS = {
     1: "5c86c0b5fa2ede00015ddf66",
     2: "5c86bf13fa2ede00015ddd82",
     3: "5c86bd64fa2ede00015ddbb2",
+    4: "5dcef152110002c7215b2c90",
 }
 # Size and ETag reported by the server on 2026-12-21. The ETag of a multipart upload is
 # the MD5 of the per-part MD5s, so it lets us confirm the download byte for byte.
@@ -21,8 +22,10 @@ EXPECTED = {
     1: (3025320241, "9d5b0313ab6fe48338f6c5b0ebe18501-181"),
     2: (2007331155, "e350d061ae571ba32cf16b7962b40a71-120"),
     3: (3236690412, "73fbe6c2e289daa9a42f58605731f7e3-193"),
+    4: (2601295745, "8aba93a84a5c353645274b231a3707b0-311"),
 }
-PART = 16 * 1024 * 1024
+MIB = 1024 * 1024
+PART = {1: 16 * MIB, 2: 16 * MIB, 3: 16 * MIB, 4: 8 * MIB}
 
 
 def download(batch: int) -> None:
@@ -39,7 +42,7 @@ def digest(batch: int) -> tuple[int, str, str]:
     """Return (size, SHA-256, multipart ETag) for one raw file."""
     sha, parts, size = hashlib.sha256(), [], 0
     with open(raw_path(batch), "rb") as fh:
-        while chunk := fh.read(PART):
+        while chunk := fh.read(PART[batch]):
             sha.update(chunk)
             parts.append(hashlib.md5(chunk).digest())
             size += len(chunk)
@@ -50,8 +53,8 @@ def main() -> None:
     for batch in FILE_IDS:
         download(batch)
     # hashlib releases the GIL on large buffers, so threads hash the files side by side.
-    with ThreadPoolExecutor(3) as pool:
-        found = dict(zip((1, 2, 3), pool.map(digest, (1, 2, 3))))
+    with ThreadPoolExecutor(4) as pool:
+        found = dict(zip(FILE_IDS, pool.map(digest, FILE_IDS)))
     rows = []
     for b, (size, sha, etag) in found.items():
         if (size, etag) != EXPECTED[b]:

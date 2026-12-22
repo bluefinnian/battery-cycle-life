@@ -26,7 +26,12 @@ def running_median(x: np.ndarray, half_width: int = 5) -> np.ndarray:
 
 
 def fill(x: np.ndarray, bad: np.ndarray) -> np.ndarray:
-    """Replace flagged readings with the mean of the nearest valid cycle on each side."""
+    """Replace flagged readings with the mean of the nearest valid cycle on each side.
+
+    If no reading is valid the sensor was not recorded, and the result is all missing.
+    """
+    if bad.all():
+        return np.full(x.shape, np.nan)
     out, good = x.copy(), np.flatnonzero(~bad)
     for k in np.flatnonzero(bad):
         before, after = good[good < k], good[good > k]

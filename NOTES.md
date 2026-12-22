@@ -219,3 +219,12 @@ chosen by inner CV grouped by recipe. Benchmark: their best settings-only model,
 **Electrode design model (design tool, simulated part).** PyBaMM with a published aging parameter
 set. No measured data here links electrode design to life, so outputs are trends relative to a
 reference cell and must be labeled as simulated and unvalidated.
+
+**Amendment, made after opening the unseen file and before any prediction on it.** While
+checking the file's structure I saw its charging policies and cycle lives, and found that internal
+resistance reads zero for every cycle of all 45 cells: it was not recorded. The Full model uses two
+resistance features (`ir_min`, `ir_diff`). They are set to their training means, which removes
+their influence without refitting anything. The same rule applies to the intervals and flag. As a
+check that needs no such patch, the Phase 2 Variance and Discharge models were added to
+`results/frozen_model.json`; the Full model's stored numbers did not change. The Full model
+remains the primary result and the 12% threshold stands.

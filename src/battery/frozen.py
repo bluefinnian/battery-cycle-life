@@ -10,7 +10,7 @@ from concurrent.futures import ProcessPoolExecutor
 import numpy as np
 import pandas as pd
 
-from battery.features import FULL, build_features
+from battery.features import FEATURE_SETS, FULL, build_features
 from battery.load import ROOT, load_cells
 from battery.models import fit_elastic_net
 
@@ -43,6 +43,8 @@ def freeze() -> dict:
         "features": FULL,
         "target": "log10(cycle life)",
         "full": _export(fit_elastic_net(train, FULL)),
+        "simple": {k: {"features": FEATURE_SETS[k], **_export(fit_elastic_net(train, FEATURE_SETS[k]))}
+                   for k in ("Variance", "Discharge")},
         "leave_one_out": loo,
         "train_mean": train[FULL].mean().tolist(),
         "train_sd": train[FULL].std(ddof=0).tolist(),
@@ -57,9 +59,13 @@ def load_frozen() -> dict:
 
 
 def predict(x: pd.DataFrame, frozen: dict | None = None) -> pd.DataFrame:
-    """Predicted life, a jackknife+ 90% interval and the 'unlike training' flag."""
+    """Predicted life, a jackknife+ 90% interval and the 'unlike training' flag.
+
+    A feature that was not recorded is set to its training mean, so it has no influence.
+    """
     m = frozen or load_frozen()
     values = x[m["features"]].to_numpy(float)
+    values = np.where(np.isnan(values), m["train_mean"], values)
     each = np.array([values @ np.array(k["weights"]) + k["intercept"] for k in m["leave_one_out"]])
     miss = np.array([k["residual"] for k in m["leave_one_out"]])[:, None]
     n = len(miss)
@@ -72,6 +78,13 @@ def predict(x: pd.DataFrame, frozen: dict | None = None) -> pd.DataFrame:
         "max_z": z.max(axis=1), "worst_feature": np.array(m["features"])[z.argmax(axis=1)],
         "flagged": z.max(axis=1) > m["flag_limit"],
     }, index=x.index)
+
+
+
+def predict_simple(x: pd.DataFrame, name: str, frozen: dict | None = None) -> np.ndarray:
+    """The frozen Variance or Discharge model, neither of which uses resistance."""
+    m = (frozen or load_frozen())["simple"][name]
+    return 10 ** (x[m["features"]].to_numpy(float) @ np.array(m["weights"]) + m["intercept"])
 
 
 if __name__ == "__main__":

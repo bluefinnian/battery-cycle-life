@@ -1,4 +1,4 @@
-"""Load the three raw batch files into one processed table of 124 cells.
+"""Load the raw batch files: 124 cells from the paper, plus the unseen 2019 batch.
 
 The HDF5 layout, exclusions, continuation merges and split indices follow the authors'
 public "Load Data" notebook (github.com/rdbraatz/data-driven-prediction-of-battery-
@@ -16,8 +16,9 @@ import numpy as np
 ROOT = Path(__file__).resolve().parents[2]
 RAW = ROOT / "data" / "raw"
 PROCESSED = ROOT / "data" / "processed" / "cells.pkl"
+UNSEEN = ROOT / "data" / "processed" / "unseen.pkl"
 
-BATCH_DATES = {1: "2017-05-12", 2: "2017-06-30", 3: "2018-04-12"}
+BATCH_DATES = {1: "2017-05-12", 2: "2017-06-30", 3: "2018-04-12", 4: "2019-01-24"}  # 4: unseen batch
 SUFFIX = "_batchdata_updated_struct_errorcorrect.mat"
 
 # Q(V) and the temperature integral are kept for early cycles only: every model in this
@@ -181,6 +182,18 @@ def load_cells() -> list[dict]:
     if not PROCESSED.exists():
         return build()
     with open(PROCESSED, "rb") as fh:
+        return pickle.load(fh)
+
+
+
+def load_unseen() -> list[dict]:
+    """The 45 cells of the 2019 batch, which no model was trained or tuned on."""
+    if not UNSEEN.exists():
+        cells = [{**c, "split": "unseen"} for c in read_batch(4)]
+        UNSEEN.parent.mkdir(parents=True, exist_ok=True)
+        with open(UNSEEN, "wb") as fh:
+            pickle.dump(cells, fh, protocol=pickle.HIGHEST_PROTOCOL)
+    with open(UNSEEN, "rb") as fh:
         return pickle.load(fh)
 
 

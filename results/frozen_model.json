@@ -25,6 +25,36 @@
   ],
   "intercept": -0.49053104329058206
  },
+ "simple": {
+  "Variance": {
+   "features": [
+    "dq_log_var"
+   ],
+   "weights": [
+    -0.39512117065638697
+   ],
+   "intercept": 1.348857670021863
+  },
+  "Discharge": {
+   "features": [
+    "dq_log_var",
+    "dq_log_min",
+    "dq_log_skew",
+    "dq_log_kurt",
+    "qd_2",
+    "qd_max_minus_2"
+   ],
+   "weights": [
+    -0.18880102376981028,
+    -0.42270458787137816,
+    0.02304875095949214,
+    0.590340061857065,
+    3.309496680471677,
+    -12.975744475962106
+   ],
+   "intercept": -2.0745280753427715
+  }
+ },
  "leave_one_out": [
   {
    "weights": [

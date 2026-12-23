@@ -50,7 +50,7 @@ def measured(experiment: str) -> pd.DataFrame:
     for path in sorted(MEASURED.glob(f"Expt {experiment} - *Processed Data.csv")):
         d = pd.read_csv(path)
         d.columns = [c.split(" [")[0] for c in d.columns]
-        out = pd.DataFrame({"cycles": d["Ageing Cycles"], "throughput": d["Charge Throughput"],
+        out = pd.DataFrame({"block": d["Ageing Sets"], "cycles": d["Ageing Cycles"], "throughput": d["Charge Throughput"],
                             "surface_c": d["Age set av. temperature"], **{v: 100 * d[k] for k, v in COLUMNS.items()}})
         out["capacity"] = 100 - out["capacity"]
         name = path.name.split("cell ")[1]
@@ -244,6 +244,9 @@ BLIND = {  # experiment: (one cycle, marks), as written in NOTES.md before openi
     "1": (("Discharge at 1C until 2.5 V", "Charge at 0.3C for 1 hour or until 4.2 V"), [1028, 2570]),
     "3": (("Discharge at 1C for 9 minutes or until 2.5 V", "Charge at 0.3C until 4.2 V"), [1030, 5150]),
 }
+# Experiment 4's cycle column does not count full cycles, so its checkpoints are matched by block of 78 cycles.
+BLIND_BLOCKS = {"4": [3, 6, 9]}
+AH_PER_CYCLE = 9.4  # charge plus discharge, only for the check that matches by throughput
 FIT, PARAMETERS = RESULTS / "calibration_fit.csv", RESULTS / "calibration_parameters.csv"
 PREDICTIONS, SCORES = RESULTS / "calibration_predictions.csv", RESULTS / "calibration_blind.csv"
 NAMES = [f"{k}_log10_factor_25c" for k in RATES] + [f"{k}_kj_per_mol" for k in RATES]
@@ -270,14 +273,22 @@ def score() -> pd.DataFrame:
     for e, (_, marks) in BLIND.items():
         real = measured(e)
         for (t, m) in [(t, m) for t in BLIND_TEMPS for m in marks]:
-            near = real[(real["set_c"] == t) & ((real["cycles"] - m).abs() <= 0.02 * m)]
+            here = real[real["set_c"] == t]
+            if e in BLIND_BLOCKS:
+                near = here[here["block"] == BLIND_BLOCKS[e][marks.index(m)]]
+            else:
+                near = here[(here["cycles"] - m).abs() <= 0.02 * m]
+            if near.empty:
+                raise ValueError(f"no measurements for experiment {e} at {t} C, {m} cycles")
             row = {"experiment": e, "set_c": t, "cycles": m, "cells": near["cell"].nunique(),
-                   **{f"measured_{o}": near[o].mean() for o in OUTPUTS}, "cell_spread": np.ptp(near["capacity"]) if len(near) else np.nan}
+                   **{f"measured_{o}": near[o].mean() for o in OUTPUTS}, "cell_spread": np.ptp(near["capacity"])}
             for name in ("tuned", "published"):
                 g = guess[(guess["experiment"] == e) & (guess["set_c"] == t) & (guess["settings"] == name) & (guess["cycles"] == m)]
                 row.update({f"{name}_{o}": g[o].iloc[0] if len(g) else np.nan for o in OUTPUTS})
             same = tuned_on.loc[t]
             row["baseline_capacity"] = np.interp(near["throughput"].mean(), same["throughput"], same["capacity"])
+            by_cell = [np.interp(AH_PER_CYCLE * m, g["throughput"], g["capacity"]) for _, g in here.groupby("cell")]
+            row["measured_same_throughput"] = np.mean(by_cell) if e in BLIND_BLOCKS else np.nan
             rows.append(row)
     return pd.DataFrame(rows)
 
@@ -290,7 +301,8 @@ def verdict(scores: pd.DataFrame) -> dict:
     worst = bool(last["tuned_capacity"].notna().all() and last["tuned_capacity"].idxmax() == 10)
     sign = bool(np.sign(last.at[40, "tuned_capacity"] - last.at[25, "tuned_capacity"])
                 == np.sign(last.at[40, "measured_capacity"] - last.at[25, "measured_capacity"]))
-    return {**{f"{k}_error": v for k, v in miss.items()}, "cold_is_worst": worst, "hot_vs_room_sign_right": sign,
+    by_charge = float((d["tuned_capacity"] - d["measured_same_throughput"]).abs().mean(skipna=False))
+    return {**{f"{k}_error": v for k, v in miss.items()}, "tuned_error_same_throughput": by_charge, "cold_is_worst": worst, "hot_vs_room_sign_right": sign,
             "passed": bool(miss["tuned"] <= 3 and miss["tuned"] < miss["published"] and worst)}
 
 

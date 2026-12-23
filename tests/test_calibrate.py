@@ -26,7 +26,7 @@ def test_unfinished_runs_are_never_accepted():
 
 def fake_measured(experiment):
     marks = c.MARKS if experiment == "5" else c.BLIND[experiment][1]
-    return pd.DataFrame([{"cycles": m, "throughput": 5.0 * m, "cell": cell, "set_c": t, "capacity": m / 100 + 2 * (t == 10) + extra,
+    return pd.DataFrame([{"block": m // 78, "cycles": 517 if experiment == "4" else m, "throughput": 9.4 * m, "cell": cell, "set_c": t, "capacity": m / 100 + 2 * (t == 10) + extra,
                           "lithium": 1.0, "lam_neg": 1.0, "lam_pos": 1.0}
                          for t in c.BLIND_TEMPS for m in marks for cell, extra in (("A", 0.0), ("B", 1.0))])
 

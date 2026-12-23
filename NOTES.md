@@ -407,3 +407,10 @@ cells: 4.94, 4.89, 4.80, 4.77 points; the last is used. The shape is wrong: real
 down, while the tuned cell starts too slowly (25 C: 4.4% against 9.0% at 234 cycles, 20.2% against 18.7% at 1,170). Active-material loss is the
 reason, since the model makes it nearly linear in cycles. SEI growth came out almost independent of temperature and plating's activation energy
 sits on its 150 kJ/mol limit, so neither should be read as a physical value. Predictions for the blind conditions are committed before scoring.
+
+**Checkpoint matching fixed before seeing Experiment 4's losses.** The scoring step was run once and opened Experiments 1 and 3, but matched no rows of
+Experiment 4, so the primary test was not scored. Its "Ageing Cycles" column rises by 517 per block, identical to Experiment 3's, so it
+does not count full cycles. The planned checkpoints came from blocks of 78 cycles, so 234, 468 and 702 cycles are blocks 3, 6 and 9.
+The primary test uses those blocks. As a check that does not decide the pass, the measured losses are also read at the same charge throughput,
+taking 9.4 Ah per simulated full cycle. Only the cycle, date and throughput columns of Experiment 4 were read to decide this. The
+predictions and the pass rule are unchanged.

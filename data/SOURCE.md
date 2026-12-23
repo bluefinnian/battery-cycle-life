@@ -32,3 +32,12 @@ electrode utilization in extending cycle life." *Joule* (2024).
 https://doi.org/10.1016/j.joule.2024.07.024  
 Processed table: Rhyu, J., et al. "Systematic feature design for cycle life prediction of
 lithium-ion batteries during formation." *Joule* 9, 101884 (2025).
+
+## LG M50T aging data
+
+[Zenodo 10637534](https://doi.org/10.5281/zenodo.10637534), CC BY 4.0. Only the summary tables of Experiments 1, 3, 4
+and 5 are read out of the 43 GB of archives: 34 files, 208,198 bytes, downloaded 2026-12-22.
+SHA-256 over all names and contents: `b32d032e3ad4b105946085001b68af037cdc20db4843b67b4548cc326afa4a15`.
+
+Kirkaldy, N., et al. "Lithium-ion battery degradation: Comprehensive cycle ageing data and analysis for
+commercial 21700 cells." *J. Power Sources* 603, 234185 (2024). https://doi.org/10.1016/j.jpowsour.2024.234185

@@ -66,13 +66,27 @@ batch's authors saw the same bias and attributed it to longer storage before tes
   an untested one worth trying, and warns when few similar cells were tested.
 - **Electrode design, from simulation.** Shows how loading, N/P ratio, porosity, particle size,
   charge rate and temperature change aging against a reference cell, over 500 cycles. These are
-  physics simulations (PyBaMM), not validated against real cells, so read them as trends and not
-  lifetimes. Negative particle size mattered most: a 10 µm radius instead of 5.86 µm gave 3.3x the
+  physics simulations (PyBaMM), so read them as trends and not lifetimes. Negative particle size mattered most: a 10 µm radius instead of 5.86 µm gave 3.3x the
   simulated capacity loss. Cycling at 10 °C instead of 25 °C gave 2.7x, and charging at 2C instead
-  of 1C gave 1.3x. The simulated cell also aged more slowly at 45 °C. Real cells usually do the
-  opposite, and the model leaves out some of the reactions responsible.
+  of 1C gave 1.3x. It also aged more slowly at 45 °C, which real cells of this type did not do in
+  full-charge cycling (next section).
 
 ![Simulated effect of electrode design](figures/design_effects.png)
+
+## Checking the simulator against real cells
+
+I compared the simulator with published aging data for the same commercial cell (LG M50T). **It lost
+far too little capacity:** 0.9% after 468 cycles at 25 °C, against 12.3% measured. I then tuned its
+aging rates on one experiment, committed its predictions for three others and only then opened their
+results.
+
+**The tuned simulator failed.** On the main blind test, a drive cycle, it missed by 8.0 percentage
+points on average. My limit was 3, and simply copying the tuning cells' measured loss got 3.0. It did
+better near full charge (1.6 points) and worse at low charge (7.7). So the tool keeps the published
+settings and carries a warning. The tuned model blames most damage on high current, so it
+underestimates aging at gentle rates.
+
+![Simulated against measured capacity loss](figures/simulator_check.png)
 
 ## What changes inside the cell
 
@@ -83,7 +97,7 @@ cannot prove it.
 
 ![dQ/dV at cycles 10 and 100](figures/dqdv.png)
 
-Details for these three sections: [results/improvements.md](results/improvements.md).
+Details for these four sections: [results/improvements.md](results/improvements.md).
 
 ## Method
 
@@ -101,8 +115,8 @@ Details for these three sections: [results/improvements.md](results/improvements
 
 Needs Python 3.11, curl and about 12 GB of disk. The second command downloads and verifies the
 data. The third rebuilds every table and figure from the raw files in a few minutes. The one exception
-is the electrode simulations: their saved results are used, and `.venv/bin/python -m battery.design`
-reruns them in about 3 hours.
+is the physics simulations, whose saved results are used. `.venv/bin/python -m battery.design` reruns
+the design sweep in about 3 hours, and `.venv/bin/python -m battery.calibrate` the tuning in about 1.5.
 
 ```bash
 python3.11 -m venv .venv && .venv/bin/pip install -r requirements.txt
@@ -137,7 +151,9 @@ Their licensed modeling code was not used.
 
 Unseen batch: Attia et al., *Nature* 578, 397-402 (2020). Formation data: Cui et al., *Joule* (2024),
 as processed by Rhyu et al., *Joule* 9, 101884 (2025),
-[Zenodo 14916092](https://doi.org/10.5281/zenodo.14916092), CC BY 4.0. Simulator:
+[Zenodo 14916092](https://doi.org/10.5281/zenodo.14916092), CC BY 4.0. LG M50T aging data: Kirkaldy
+et al., *J. Power Sources* 603, 234185 (2024),
+[Zenodo 10637534](https://doi.org/10.5281/zenodo.10637534), CC BY 4.0. Simulator:
 [PyBaMM](https://www.pybamm.org) with the O'Kane et al. (2022) parameters.
 
 ## License

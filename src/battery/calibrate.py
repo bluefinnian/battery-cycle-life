@@ -266,7 +266,7 @@ def predict() -> pd.DataFrame:
 
 
 def score() -> pd.DataFrame:
-    """Compare the saved predictions with the blind results. Run once, after predict()."""
+    """Compare the saved predictions, frozen before the blind results were opened, with those results."""
     guess = pd.read_csv(PREDICTIONS, dtype={"experiment": str})
     tuned_on = measured("5").groupby(["set_c", "cycles"])[["throughput", "capacity"]].mean()
     rows = []

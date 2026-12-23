@@ -94,9 +94,41 @@ At the ends of the ranges it was off by up to 8%, so those 16 simulations were a
 its final fit (post-hoc).
 
 Temperature needs care. At 45 °C the simulated cell lost less than at 25 °C (0.66x): SEI growth rose to 1.7x, but plating fell to 0.25x
-and loss of negative active material to 0.23x. Real cells usually age faster when hot. The model leaves out other
-reactions that heat speeds up, and the simulated cells never rest. Cold is uncertain too, because the model's plating
-reaction does not slow with temperature.
+and loss of negative active material to 0.23x. Measured cells of this type do not show that benefit (next section).
 
-None of this says anything about real cells: no measured data here links electrode design to aging, and the simulated
-chemistry (NMC811/graphite-silicon) differs from both measured datasets.
+No measured data here links electrode design to aging, so the design effects themselves are unchecked. The next section
+checks the simulator's overall aging.
+
+## Checking the simulator against real cells
+
+The simulator describes a commercial cell (LG M50T) that Kirkaldy et al. (2024) aged at three temperatures. With its published
+settings it lost 0.9% after 468 cycles at 25 °C. The real cells lost 12.3%.
+
+I tuned eight numbers (four aging rates and how each changes with temperature) on one experiment, committed the predictions for
+three others, then opened their results. The first tuning attempt failed because fast SEI growth blocked the simulated pores, and one
+repair was made before any blind result was opened. Mean absolute error in capacity lost, in percentage points:
+
+| Blind test | Tuned | Published settings | Copy the tuning cells |
+|---|---|---|---|
+| **Drive cycle, 0-100% charge (primary)** | 8.0 | 12.5 | 3.0 |
+| Low charge only, 0-30% | 7.7 | 16.3 | 6.1 |
+| High charge only, 85-100% | 1.6 | 9.1 | 3.3 |
+
+**The primary test failed.** The limit was 3 points. "Copy the tuning cells" reuses their measured loss at the same temperature and
+charge moved, and it beat the tuned simulator on two of the three tests. So the tool keeps the published settings, as decided beforehand.
+
+The tuned model blames most of the damage on high current, so at the drive cycle's low average rate it lost 2 to 3% of the
+negative electrode's active material where 17 to 31% was measured (block 9). The drive cycle was simulated as a constant current, without its
+peaks, which adds some of the error. Faster SEI growth could make up the difference, but it blocks the pores.
+
+Real cells lost this much capacity in the tuning experiment, against the published settings:
+
+| Cycles | 10 °C | 25 °C | 40 °C |
+|---|---|---|---|
+| 234 | 11.5% (simulated 0.8%) | 9.0% (simulated 0.5%) | 9.1% (simulated 0.5%) |
+| 468 | 16.7% (simulated 1.5%) | 12.3% (simulated 0.9%) | 12.7% (simulated 0.8%) |
+| 780 | 20.3% (simulated 2.3%) | 15.0% (simulated 1.4%) | 16.9% (simulated 1.2%) |
+| 1,170 | 24.2% (simulated 3.2%) | 18.7% (simulated 1.9%) | 22.9% (simulated 1.5%) |
+
+The simulator has cold as the worst case, as measured. It has heat slowing aging, while the real cells at 40 °C kept level with 25 °C early
+and fell behind later.

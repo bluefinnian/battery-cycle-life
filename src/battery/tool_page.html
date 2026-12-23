@@ -92,7 +92,7 @@ summary{cursor:pointer;font-size:14px;margin-top:16px}
 
 <section>
 <div class="head"><h2>Electrode design, from simulation</h2><button id="d-reset">Reset</button></div>
-<p class="muted">Physics simulations of an NMC811/graphite-silicon cell over <span id="d-cycles"></span> cycles. They show trends against a reference cell. They have not been checked against real cells and are not a cycle life. Be most careful with temperature: real cells usually age faster when hot, but the model leaves out some of the reactions that cause it.</p>
+<p class="muted">Physics simulations of an NMC811/graphite-silicon cell over <span id="d-cycles"></span> cycles. Use them only to compare designs, never as a cycle life. Checked against real cells of this type, the simulator lost far too little capacity: <span id="d-sim"></span>% after 468 cycles at 25 °C, where real cells lost <span id="d-real"></span>%. It also has heat slowing aging, which the real cells did not show in full-charge cycling. Tuning it to those cells failed a blind test, so these are the published settings.</p>
 <div class="grid"><div id="d-in"></div>
 <div class="result" aria-live="polite">
 <div class="muted" id="d-head"></div>
@@ -105,7 +105,7 @@ summary{cursor:pointer;font-size:14px;margin-top:16px}
 <div class="key"><span style="--c:var(--now)">Your design</span><span style="--c:var(--muted)">Reference cell</span></div>
 <div class="chart" id="d-chart"></div>
 </section>
-<p class="muted" style="margin-top:32px">Formation data: Cui et al., Joule (2024) and Rhyu et al., Joule (2025), Zenodo 14916092, CC BY 4.0. Simulator: PyBaMM with the O'Kane et al. (2022) parameters.</p>
+<p class="muted" style="margin-top:32px">Formation data: Cui et al., Joule (2024) and Rhyu et al., Joule (2025), Zenodo 14916092, CC BY 4.0. Simulator: PyBaMM with the O'Kane et al. (2022) parameters. Real-cell check: Kirkaldy et al., J. Power Sources (2024), Zenodo 10637534, CC BY 4.0.</p>
 </main>
 <script>
 const DATA = /*DATA*/null;
@@ -278,6 +278,7 @@ for (const [k, g] of Object.entries(D.gps)) {
 }
 const FADE = `fade_${D.checkpoints.at(-1)}_pct`;
 $('d-cycles').textContent = D.checkpoints.at(-1);
+$('d-sim').textContent = D.check[0]; $('d-real').textContent = D.check[1];
 $('d-head').textContent = `Capacity lost after ${D.checkpoints.at(-1)} cycles, against the reference cell`;
 function designChart(p) {
   const at = q => [[0, 0], ...D.checkpoints.map(c => [c, q[`fade_${c}_pct`]])], last = D.checkpoints.at(-1);

@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from battery import electrochemistry, factory, formation, savings, tool, unseen
+from battery import calibrate, electrochemistry, factory, formation, savings, tool, unseen
 from battery.design import CYCLES
 from battery.formation import load_formation
 from battery.load import ROOT
@@ -30,6 +30,7 @@ def compute() -> None:
     folds.round(3).to_csv(RESULTS / "formation_folds.csv")
     factory.main()
     tool.build()
+    calibrate.score().round(4).to_csv(calibrate.SCORES, index=False)
 
 
 def factory_lines() -> list[str]:
@@ -54,6 +55,41 @@ def factory_lines() -> list[str]:
         "", f"Prediction error did not grow with distance from tested recipes (rank correlation {round(test['distance'], 2) + 0.0:.2f}), so the 90% range",
         f"has one width inside the tested region. It widens past a distance of {r['distance'].quantile(0.9):.1f}, as a precaution.",
     ]
+
+
+def calibration_lines() -> list[str]:
+    """The simulator against measured cells of the same type, from the saved simulations."""
+    fit = pd.read_csv(calibrate.FIT).set_index(["settings", "set_c", "cycles"])["capacity"]
+    scores = pd.read_csv(calibrate.SCORES, dtype={"experiment": str})
+    v = calibrate.verdict(scores)
+    lines = [
+        "## Checking the simulator against real cells", "",
+        "The simulator describes a commercial cell (LG M50T) that Kirkaldy et al. (2024) aged at three temperatures. With its published",
+        f"settings it lost {fit['published', 25, 468]:.1f}% after 468 cycles at 25 °C. The real cells lost {fit['measured', 25, 468]:.1f}%.", "",
+        "I tuned eight numbers (four aging rates and how each changes with temperature) on one experiment, committed the predictions for",
+        "three others, then opened their results. The first tuning attempt failed because fast SEI growth blocked the simulated pores, and one",
+        "repair was made before any blind result was opened. Mean absolute error in capacity lost, in percentage points:", "",
+        "| Blind test | Tuned | Published settings | Copy the tuning cells |", "|---|---|---|---|",
+    ]
+    names = {"4": "**Drive cycle, 0-100% charge (primary)**", "1": "Low charge only, 0-30%", "3": "High charge only, 85-100%"}
+    for e, name in names.items():
+        g = scores[scores["experiment"] == e]
+        lines.append(f"| {name} | " + " | ".join(f"{(g[f'{k}_capacity'] - g['measured_capacity']).abs().mean():.1f}" for k in ("tuned", "published", "baseline")) + " |")
+    last = scores[(scores["experiment"] == "4") & (scores["cycles"] == 702)].set_index("set_c")
+    lines += [
+        "", f"**The primary test {'passed' if v['passed'] else 'failed'}.** The limit was 3 points. \"Copy the tuning cells\" reuses their measured loss at the same temperature and",
+        "charge moved, and it beat the tuned simulator on two of the three tests. So the tool keeps the published settings, as decided beforehand.", "",
+        "The tuned model blames most of the damage on high current, so at the drive cycle's low average rate it lost "
+        f"{last['tuned_lam_neg'].min():.0f} to {last['tuned_lam_neg'].max():.0f}% of the",
+        f"negative electrode's active material where {last['measured_lam_neg'].min():.0f} to {last['measured_lam_neg'].max():.0f}% was measured (block 9). The drive cycle was simulated as a constant current, without its",
+        "peaks, which adds some of the error. Faster SEI growth could make up the difference, but it blocks the pores.", "",
+        "Real cells lost this much capacity in the tuning experiment, against the published settings:", "",
+        "| Cycles | 10 °C | 25 °C | 40 °C |", "|---|---|---|---|",
+        *[f"| {m:,} | " + " | ".join(f"{fit['measured', t, m]:.1f}% (simulated {fit['published', t, m]:.1f}%)" for t in calibrate.TEMPS) + " |" for m in calibrate.MARKS], "",
+        "The simulator has cold as the worst case, as measured. It has heat slowing aging, while the real cells at 40 °C kept level with 25 °C early",
+        "and fell behind later.", "",
+    ]
+    return lines
 
 
 def report() -> None:
@@ -136,11 +172,10 @@ def report() -> None:
         "its final fit (post-hoc).",
         "", f"Temperature needs care. At 45 °C the simulated cell lost less than at 25 °C ({temp['high', tool.FADE]:.2f}x): SEI growth rose to "
         f"{temp['high', 'sei_pct']:.1f}x, but plating fell to {temp['high', 'plating_pct']:.2f}x",
-        f"and loss of negative active material to {temp['high', 'lam_neg_pct']:.2f}x. Real cells usually age faster when hot. The model leaves out other",
-        "reactions that heat speeds up, and the simulated cells never rest. Cold is uncertain too, because the model's plating",
-        "reaction does not slow with temperature.",
-        "", "None of this says anything about real cells: no measured data here links electrode design to aging, and the simulated",
-        "chemistry (NMC811/graphite-silicon) differs from both measured datasets.", "",
+        f"and loss of negative active material to {temp['high', 'lam_neg_pct']:.2f}x. Measured cells of this type do not show that benefit (next section).",
+        "", "No measured data here links electrode design to aging, so the design effects themselves are unchecked. The next section",
+        "checks the simulator's overall aging.", "",
+        *calibration_lines(),
     ]
     (RESULTS / "improvements.md").write_text("\n".join(lines))
 

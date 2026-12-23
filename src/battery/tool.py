@@ -193,6 +193,12 @@ def effects() -> pd.DataFrame:
         for (k, end, v), (_, row) in zip(names, edge.iterrows(), strict=True)])
 
 
+def real_check() -> list[float]:
+    """Capacity lost after 468 cycles at 25 C, in percent: simulated with published settings, then measured."""
+    d = pd.read_csv(RESULTS / "calibration_fit.csv").query("set_c == 25 and cycles == 468").set_index("settings")["capacity"]
+    return [round(float(d[k]), 1) for k in ("published", "measured")]
+
+
 # ---- page ----------------------------------------------------------------------------------
 def payload() -> dict:
     """Both fitted models as plain numbers, so the page runs without Python or a server."""
@@ -230,7 +236,7 @@ def payload() -> dict:
                        for k, v in INPUTS.items()],
             "x": _unit(runs.query("status == 'ok'")[list(INPUTS)]).round(8).tolist(), "gps": gps,
             "failed": _unit(runs.query("status != 'ok'")[list(INPUTS)]).round(4).tolist(),
-            "count": len(runs), "checkpoints": list(CHECKPOINTS),
+            "count": len(runs), "checkpoints": list(CHECKPOINTS), "check": real_check(),
         },
     }
 
@@ -275,7 +281,8 @@ def main() -> None:
             print(f"Relative to the reference cell, over {CYCLES} simulated cycles:")
             for o, (label, _) in DESIGN_OUTPUTS.items():
                 print(f"  {label:32s} {p[o] / base[o]:.2f}x")
-            print("Simulated trends, not validated against real cells. Not a cycle life.")
+            print("Simulated trends, not a cycle life. Real cells of this type lost far more capacity: "
+                  "{1}% against {0}% simulated after 468 cycles.".format(*real_check()))
     except ValueError as err:
         parser.error(str(err))
 

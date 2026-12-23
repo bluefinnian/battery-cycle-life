@@ -56,10 +56,19 @@ def test_improvement_numbers():
     assert f"instead of 25 °C gave {e['temp_c', 'low']:.1f}x" in README
     assert f"instead of 1C gave {e['charge_c', 'high']:.1f}x" in README
     assert e["temp_c", "high"] < 1
-    from battery import factory, tool
+    from battery import calibrate, factory, tool
     from battery.formation import load_formation
 
     d = load_formation()
     g = d.assign(total=factory.formation_hours(d, tool.time_model())["total"]).groupby("recipe")[["cycle_life", "total"]].mean()
     assert (f"took about {g.loc[g['cycle_life'].idxmax(), 'total']:.0f} hours, against a median of "
             f"{g['total'].median():.0f}:") in README
+    fit = pd.read_csv(calibrate.FIT).set_index(["settings", "set_c", "cycles"])["capacity"]
+    assert (f"{fit['published', 25, 468]:.1f}% after 468 cycles at 25 °C, against {fit['measured', 25, 468]:.1f}% measured") in README
+    scores = pd.read_csv(calibrate.SCORES, dtype={"experiment": str})
+    v = calibrate.verdict(scores)
+    assert not v["passed"]
+    assert f"it missed by {v['tuned_error']:.1f} percentage points" in README
+    assert f"measured loss got {v['baseline_error']:.1f}." in README
+    low, high = ((g["tuned_capacity"] - g["measured_capacity"]).abs().mean() for e in "13" for g in [scores[scores["experiment"] == e]])
+    assert f"near full charge ({high:.1f} points) and worse at low charge ({low:.1f})" in README

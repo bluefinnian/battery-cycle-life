@@ -414,3 +414,17 @@ does not count full cycles. The planned checkpoints came from blocks of 78 cycle
 The primary test uses those blocks. As a check that does not decide the pass, the measured losses are also read at the same charge throughput,
 taking 9.4 Ah per simulated full cycle. Only the cycle, date and throughput columns of Experiment 4 were read to decide this. The
 predictions and the pass rule are unchanged.
+
+**Blind result (2026-12-23): the primary test failed.** Mean absolute error in capacity lost, Experiment 4, nine points:
+tuned 8.0 points, published 12.5, simple baseline 3.0 (limit 3.0). Matched by charge throughput the tuned error is 7.4. The tuned model did put 10 C
+worst at the last checkpoint, but by 0.3 points against a measured gap of 16, because two of the three 10 C cells
+collapsed after about 400 cycles while the third did not (spread 27 points). Leaving 10 C out, the tuned error is still 6.6. Real cells aged faster at 40 than at 25 C; the tuned model had the
+opposite sign.
+Harder tests, reported whatever they show: Experiment 1 (0-30%) tuned 7.7, published 16.3, baseline 6.1; Experiment 3 (85-100%) tuned 1.6,
+published 9.1, baseline 3.3. So the tuning helped everywhere, but only beat simply copying Experiment 5 near full charge.
+**Reading.** Tuned on 1C discharges, the model put most active-material loss down to stress at high current, so at the drive cycle's low average
+rate it predicted 1 to 2% loss of negative active material where 11 to 31% was measured. Running the drive cycle as a constant current leaves out its current peaks,
+which adds to that error by an unknown amount. The SEI limit (pore blocking) stops the model making up the difference with lithium loss.
+**Consequence, as written beforehand:** the tool keeps the published settings and the 113 simulations are not rerun. No third attempt.
+**Correction.** The README said real cells usually age faster when hot. In this data that depends on the test: with full charges, 40 C was level with 25 C early and worse later
+(standard cycling) or worse throughout (drive cycle); near full charge it was slightly better. The wording is changed everywhere.

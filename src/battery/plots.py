@@ -258,6 +258,36 @@ def design_effects(effects, count: int):
     return fig
 
 
+def simulator_check():
+    """Measured capacity loss against the simulator, on the tuning cells and on the blind drive-cycle test."""
+    from battery import calibrate as c
+
+    use_style()
+    guess = pd.read_csv(c.PREDICTIONS, dtype={"experiment": str}).query("experiment == '4'")
+    tests = [("Tuned on these cells\n(standard cycling)", c.measured("5"), c.MARKS, pd.read_csv(c.FIT)),
+             ("Blind test\n(drive cycle)", c.measured("4"), c.BLIND["4"][1], guess)]
+    fig, axes = plt.subplots(2, 3, figsize=(8.6, 5.6), sharex=True, sharey=True)
+    for i, (title, real, marks, sim) in enumerate(tests):
+        for ax, t in zip(axes[i], c.TEMPS):
+            r = real[(real["set_c"] == t) & (real["block"] * 78 <= max(marks))]
+            for _, g in r.groupby("cell"):
+                ax.plot(g["block"] * 78, g["capacity"], color=INK, lw=1, alpha=0.75, marker="o", ms=2.5, label="Measured, one line per cell")
+            for name, color, style in (("tuned", "#2370cd", "-"), ("published", MUTED, (0, (4, 3)))):
+                g = sim[(sim["set_c"] == t) & (sim["settings"] == name)]
+                ax.plot([0, *g["cycles"]], [0, *g["capacity"]], color=color, lw=2, ls=style, label=f"Simulated, {name} settings")
+            if i == 0:
+                ax.set_title(f"{t} °C", fontsize=11)
+        axes[i, 0].set_ylabel(f"{title}\nCapacity lost (%)")
+    for ax in axes[1]:
+        ax.set_xlabel("Full cycles")
+    axes[0, 0].set(xlim=(0, 1200), ylim=(0, None))
+    handles = dict(zip(*axes[0, 0].get_legend_handles_labels()[::-1]))
+    fig.legend(handles.values(), handles.keys(), loc="lower center", ncol=3, fontsize=9, bbox_to_anchor=(0.5, -0.04))
+    fig.suptitle("The tuned simulator still missed the blind test", x=0.02, ha="left", fontsize=12, fontweight="bold")
+    fig.tight_layout()
+    return fig
+
+
 def save(fig, name: str) -> None:
     FIGURES.mkdir(exist_ok=True)
     fig.savefig(FIGURES / f"{name}.png")
@@ -280,6 +310,7 @@ def draw_all() -> list[str]:
         "formation": formation_fit(pd.read_csv(results / "formation_predictions.csv", index_col=0)),
         "design_effects": design_effects(pd.read_csv(results / "design_effects.csv"),
                                          len(pd.read_csv(results / "design_edges.csv"))),
+        "simulator_check": simulator_check(),
     }
     for name, fig in figures.items():
         save(fig, name)

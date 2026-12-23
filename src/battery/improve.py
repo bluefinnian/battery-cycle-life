@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import pandas as pd
 
-from battery import calibrate, electrochemistry, factory, formation, savings, tool, unseen
+from battery import anchor, calibrate, electrochemistry, factory, formation, savings, tool, unseen
 from battery.design import CYCLES
 from battery.formation import load_formation
 from battery.load import ROOT
@@ -29,8 +29,9 @@ def compute() -> None:
     cells.round(4).to_csv(RESULTS / "formation_predictions.csv", index_label="cell")
     folds.round(3).to_csv(RESULTS / "formation_folds.csv")
     factory.main()
-    tool.build()
     calibrate.score().round(4).to_csv(calibrate.SCORES, index=False)
+    anchor.save()
+    tool.build()
 
 
 def factory_lines() -> list[str]:
@@ -78,7 +79,8 @@ def calibration_lines() -> list[str]:
     last = scores[(scores["experiment"] == "4") & (scores["cycles"] == 702)].set_index("set_c")
     lines += [
         "", f"**The primary test {'passed' if v['passed'] else 'failed'}.** The limit was 3 points. \"Copy the tuning cells\" reuses their measured loss at the same temperature and",
-        "charge moved, and it beat the tuned simulator on two of the three tests. So the tool keeps the published settings, as decided beforehand.", "",
+        "charge moved, and it beat the tuned simulator on two of the three tests. So the tuned settings were dropped, as decided beforehand, and",
+        "the tool now starts from the measured loss instead (previous section).", "",
         "The tuned model blames most of the damage on high current, so at the drive cycle's low average rate it lost "
         f"{last['tuned_lam_neg'].min():.0f} to {last['tuned_lam_neg'].max():.0f}% of the",
         f"negative electrode's active material where {last['measured_lam_neg'].min():.0f} to {last['measured_lam_neg'].max():.0f}% was measured (block 9). The drive cycle was simulated as a constant current, without its",
@@ -90,6 +92,33 @@ def calibration_lines() -> list[str]:
         "and fell behind later.", "",
     ]
     return lines
+
+
+def anchor_lines() -> list[str]:
+    """The design tool's measured starting point, and whether the design effects depend on the simulator's settings."""
+    c = pd.read_csv(anchor.CHECKS).groupby("check").agg(error=("error", "mean"), worst=("worst", "max"))
+    r = pd.read_csv(anchor.ROBUST)
+    out = tool.design_loss({})
+    lines = [
+        "## Starting the tool from measured losses", "",
+        "Retuning failed, so the design tool now starts from the measured loss of the 8 standard-cycling cells at the chosen temperature",
+        "(16.6 to 41.8 °C). The simulator only says how much faster or slower a design ages: one that it says loses twice as much is",
+        "treated as aging twice as fast. Past the last measurement the tool says \"more than\". The reference design at 25 °C and 1C charging",
+        f"now shows {out['lost']:.1f}% after {CYCLES} cycles.", "",
+        "| Check of the measured curve | Average miss (points) | Largest |", "|---|---|---|",
+        *[f"| {label} | {c.loc[k, 'error']:.1f} | {c.loc[k, 'worst']:.1f} |" for k, label in (
+            ("other cells", "Each cell predicted from the others at its temperature"),
+            ("other temperatures", "25 °C predicted from 10 and 40 °C"),
+            ("drive cycle", "Different use: the drive-cycle cells (scored in the blind test below)"))], "",
+        "**The design effects are still unchecked on real cells.** As a partial check, I simulated them again at 25 °C with the tuned aging rates.",
+        f"By the rule set beforehand, {r['robust'].sum()} of {len(r)} held up: same direction, and within 1.5 times of each other.", "",
+        "| Input | Value | Published settings | Tuned settings | Holds up |", "|---|---|---|---|---|",
+    ]
+    for x in r.itertuples():
+        label, unit = tool.DESIGN_LABELS[x.input]
+        lines.append(f"| {label} | {x.value:g}{f' {unit}' if unit else ''} | {x.published:.2f}x | {'stopped early' if pd.isna(x.tuned) else f'{x.tuned:.2f}x'} | {'yes' if x.robust else '**no**'} |")
+    return [*lines, "", "Larger particles aged faster with both settings, but by very different amounts, so the tool warns when they are chosen. With tuned rates the cell",
+            "with 10 µm negative particles lost nearly all its capacity, and the one with 8 µm positive particles stopped before 500 cycles.", ""]
 
 
 def report() -> None:
@@ -172,10 +201,10 @@ def report() -> None:
         "its final fit (post-hoc).",
         "", f"Temperature needs care. At 45 °C the simulated cell lost less than at 25 °C ({temp['high', tool.FADE]:.2f}x): SEI growth rose to "
         f"{temp['high', 'sei_pct']:.1f}x, but plating fell to {temp['high', 'plating_pct']:.2f}x",
-        f"and loss of negative active material to {temp['high', 'lam_neg_pct']:.2f}x. Measured cells of this type do not show that benefit (next section).",
+        f"and loss of negative active material to {temp['high', 'lam_neg_pct']:.2f}x. Measured cells of this type do not show that benefit, so the tool takes the effect of temperature from them.",
         "", "No measured data here links electrode design to aging, so the design effects themselves are unchecked. The next section",
-        "checks the simulator's overall aging.", "",
-        *calibration_lines(),
+        "explains how the tool uses them.", "",
+        *anchor_lines(), *calibration_lines(),
     ]
     (RESULTS / "improvements.md").write_text("\n".join(lines))
 

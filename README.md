@@ -64,12 +64,14 @@ batch's authors saw the same bias and attributed it to longer storage before tes
   time. The longest-lived recipe tested took about 17 hours, against a median of 115: here, slower
   formation did not buy longer life. Given a time limit, the tool shows the best tested recipe and
   an untested one worth trying, and warns when few similar cells were tested.
-- **Electrode design, from simulation.** Shows how loading, N/P ratio, porosity, particle size,
-  charge rate and temperature change aging against a reference cell, over 500 cycles. These are
-  physics simulations (PyBaMM), so read them as trends and not lifetimes. Negative particle size mattered most: a 10 µm radius instead of 5.86 µm gave 3.3x the
-  simulated capacity loss. Cycling at 10 °C instead of 25 °C gave 2.7x, and charging at 2C instead
-  of 1C gave 1.3x. It also aged more slowly at 45 °C, which real cells of this type did not do in
-  full-charge cycling (next section).
+- **Electrode design, from measured cells and simulation.** Estimates capacity lost over 500
+  cycles. It starts from the measured loss of 8 real LG M50T cells between 17 and 41 °C. Physics
+  simulations (PyBaMM) then say how much faster or slower a cell ages when loading, N/P ratio,
+  porosity, particle size or charge rate changes. The reference design at 25 °C and 1C charging
+  loses about 14.4%. The design effects are simulated and not checked on real cells. Negative
+  particle size mattered most: a 10 µm radius instead of 5.86 µm gave 3.3x the simulated capacity
+  loss. With a second set of aging rates, 12 of the 14 design effects held up. Larger particles
+  still aged faster, but by very different amounts, so the tool warns when you choose them.
 
 ![Simulated effect of electrode design](figures/design_effects.png)
 
@@ -82,9 +84,11 @@ results.
 
 **The tuned simulator failed.** On the main blind test, a drive cycle, it missed by 8.0 percentage
 points on average. My limit was 3, and simply copying the tuning cells' measured loss got 3.0. It did
-better near full charge (1.6 points) and worse at low charge (7.7). So the tool keeps the published
-settings and carries a warning. The tuned model blames most damage on high current, so it
-underestimates aging at gentle rates.
+better near full charge (1.6 points) and worse at low charge (7.7). The tuned model blames most
+damage on high current, so it underestimates aging at gentle rates.
+
+**So the tool now starts from the measured losses themselves,** the approach that got 3.0, and uses the
+simulator only to compare designs.
 
 ![Simulated against measured capacity loss](figures/simulator_check.png)
 
@@ -116,7 +120,8 @@ Details for these four sections: [results/improvements.md](results/improvements.
 Needs Python 3.11, curl and about 12 GB of disk. The second command downloads and verifies the
 data. The third rebuilds every table and figure from the raw files in a few minutes. The one exception
 is the physics simulations, whose saved results are used. `.venv/bin/python -m battery.design` reruns
-the design sweep in about 3 hours, and `.venv/bin/python -m battery.calibrate` the tuning in about 1.5.
+the design sweep in about 3 hours, `.venv/bin/python -m battery.calibrate` the tuning in about 1.5, and
+`.venv/bin/python -m battery.anchor sensitivity` the check of the design effects in about half an hour.
 
 ```bash
 python3.11 -m venv .venv && .venv/bin/pip install -r requirements.txt

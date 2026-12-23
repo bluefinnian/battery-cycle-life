@@ -53,10 +53,7 @@ def test_improvement_numbers():
     e = pd.read_csv(R / "design_effects.csv").set_index(["input", "end"])["fade_500_pct"]
     assert e.idxmax() == ("neg_radius_um", "high")
     assert f"gave {e['neg_radius_um', 'high']:.1f}x the simulated capacity loss" in README
-    assert f"instead of 25 °C gave {e['temp_c', 'low']:.1f}x" in README
-    assert f"instead of 1C gave {e['charge_c', 'high']:.1f}x" in README
-    assert e["temp_c", "high"] < 1
-    from battery import calibrate, factory, tool
+    from battery import anchor, calibrate, factory, tool
     from battery.formation import load_formation
 
     d = load_formation()
@@ -71,4 +68,7 @@ def test_improvement_numbers():
     assert f"it missed by {v['tuned_error']:.1f} percentage points" in README
     assert f"measured loss got {v['baseline_error']:.1f}." in README
     low, high = ((g["tuned_capacity"] - g["measured_capacity"]).abs().mean() for e in "13" for g in [scores[scores["experiment"] == e]])
+    assert f"1C charging loses about {tool.design_loss({})['lost']:.1f}%" in README
+    robust = pd.read_csv(anchor.ROBUST)
+    assert f"{robust['robust'].sum()} of the {len(robust)} design effects" in README
     assert f"near full charge ({high:.1f} points) and worse at low charge ({low:.1f})" in README

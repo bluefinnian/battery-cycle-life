@@ -1,0 +1,13 @@
+check,set_c,cell,error,worst
+other cells,10,A10,1.941,5.281
+other cells,10,B10,0.708,2.246
+other cells,10,C10,1.292,3.035
+other cells,25,D25,0.326,0.573
+other cells,25,E25,0.326,0.573
+other cells,40,F40,0.105,0.493
+other cells,40,G40,0.194,0.354
+other cells,40,H40,0.215,0.717
+other temperatures,25,average,2.962,4.938
+drive cycle,10,average,6.341,7.031
+drive cycle,25,average,2.332,2.456
+drive cycle,40,average,0.407,0.527

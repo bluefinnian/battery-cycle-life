@@ -1,0 +1,15 @@
+input,end,value,published,tuned,robust
+loading_mah_cm2,low,2.5,0.9375,0.9895,True
+loading_mah_cm2,high,6.0,1.119,1.0251,True
+np_ratio,low,1.08,1.0754,1.0466,True
+np_ratio,high,1.35,0.8689,0.9511,True
+neg_porosity,low,0.2,1.0491,0.9939,True
+neg_porosity,high,0.4,1.0673,1.1071,True
+pos_porosity,low,0.22,0.9816,0.9518,True
+pos_porosity,high,0.42,1.0163,1.0552,True
+neg_radius_um,low,3.0,0.8127,0.7798,True
+neg_radius_um,high,10.0,3.2967,8.8578,False
+pos_radius_um,low,2.0,0.8977,0.6794,True
+pos_radius_um,high,8.0,1.4696,,False
+charge_c,low,0.5,0.8926,0.8587,True
+charge_c,high,2.0,1.3284,1.2904,True

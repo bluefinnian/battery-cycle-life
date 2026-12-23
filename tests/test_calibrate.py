@@ -46,3 +46,26 @@ def test_pass_rule(monkeypatch, tmp_path, offset, dies, passed):
     assert result["baseline_error"] == pytest.approx(0.0, abs=1e-9)
     if not dies:
         assert result["tuned_error"] == pytest.approx(offset)
+
+
+def test_measured_loss_is_reached_faster_and_never_extrapolated():
+    from battery import anchor
+
+    table = {"temps": [10.0, 30.0], "cycles": [0, 100, 200], "loss": [[0, 8, 12], [0, 4, 6]]}
+    assert anchor.loss(100, 10, table=table) == (8.0, False)
+    assert anchor.loss(100, 20, table=table) == (6.0, False)
+    assert anchor.loss(100, 30, speed=2, table=table) == (6.0, False)
+    assert anchor.loss(100, 30, speed=3, table=table) == (6.0, True)
+    with pytest.raises(ValueError):
+        anchor.loss(100, 45, table=table)
+
+
+def test_tool_loss_matches_the_measured_cells():
+    from battery import anchor
+    from battery.tool import design_loss
+
+    out = design_loss({"charge_c": 0.5, "temp_c": 28.2})  # the simulated design closest to the measured cells
+    assert out["speed"] == pytest.approx(1)
+    fit = pd.read_csv(c.FIT).query("settings == 'measured' and set_c == 25").set_index("cycles")["capacity"]
+    assert fit[468] < out["lost"] < fit[780]
+    assert anchor.loss(468, 28.2)[0] == pytest.approx(fit[468], abs=0.01)

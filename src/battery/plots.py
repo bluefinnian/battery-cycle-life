@@ -227,12 +227,13 @@ def formation_fit(d):
     return fig
 
 
-def design_effects(effects, count: int):
+def design_effects(effects):
     """Simulated fade when each design input moves across its range, others at the reference."""
     from battery.design import CYCLES
     from battery.tool import DESIGN_LABELS, FADE
 
     use_style()
+    effects = effects[effects["input"] != "temp_c"]  # the tool takes the effect of temperature from measured cells
     wide = effects.pivot(index="input", columns="end", values=[FADE, "value"])
     size = np.log(wide[FADE]).abs().max(axis=1)
     fig, ax = plt.subplots(figsize=(8, 4.4))
@@ -249,7 +250,7 @@ def design_effects(effects, count: int):
         names.append(f"{label}\n{wide.loc[k, ('value', 'low')]:g} to {wide.loc[k, ('value', 'high')]:g} {unit}".strip())
     ax.set_yticks(range(len(order)), names, fontsize=9)
     ax.set(xscale="log", xlabel=f"Capacity lost after {CYCLES} cycles, relative to the reference cell (log scale)",
-           title=f"Simulated effect of electrode design on aging ({count} simulations)")
+           title=f"Simulated effect of electrode design on aging ({len(effects)} simulations)")
     ax.set_xticks([0.7, 1, 1.5, 2, 3], minor=False)
     ax.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
     ax.xaxis.set_major_formatter(lambda x, _: f"{x:g}x")
@@ -308,8 +309,7 @@ def draw_all() -> list[str]:
         "unseen": unseen_batch(*(pd.read_csv(results / f"{n}_predictions.csv", index_col=0) for n in ("unseen", "unseen_fixed")),
                                [pd.read_csv(results / f"{n}_summary.csv", index_col=0) for n in ("unseen", "unseen_fixed")]),
         "formation": formation_fit(pd.read_csv(results / "formation_predictions.csv", index_col=0)),
-        "design_effects": design_effects(pd.read_csv(results / "design_effects.csv"),
-                                         len(pd.read_csv(results / "design_edges.csv"))),
+        "design_effects": design_effects(pd.read_csv(results / "design_effects.csv")),
         "simulator_check": simulator_check(),
     }
     for name, fig in figures.items():

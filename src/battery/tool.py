@@ -1,7 +1,7 @@
 """Cell life from fabrication and design choices.
 
 Formation: measured. Predicts cycle life from the six formation settings (178 real cells).
-Electrode design: simulated. Predicts early aging relative to a reference cell.
+Electrode design: starts from the measured loss of real cells. The effect of a design is simulated.
 
     python -m battery.tool formation --charge_1_c 1.0 --temp_c 45
     python -m battery.tool design --loading_mah_cm2 3.5 --charge_c 2
@@ -23,7 +23,7 @@ from sklearn.model_selection import KFold
 
 from battery import SEED
 from battery.design import CHECKPOINTS, CYCLES, EDGES, INPUTS, REFERENCE, SWEEP
-from battery import factory
+from battery import anchor, factory
 from battery.formation import ONE_C_AMP, RESULTS, SETTINGS, design_matrix, load_formation, search
 from battery.load import ROOT
 
@@ -42,6 +42,7 @@ DESIGN_LABELS = {
     "charge_c": ("Charge rate in use", "C"), "temp_c": ("Cell temperature in use", "°C"),
 }
 FADE = f"fade_{CYCLES}_pct"
+TEMPS = (17, 41)  # whole degrees inside the range where real cells were measured
 # output: (label, fitted on a log scale)
 DESIGN_OUTPUTS = {
     **{f"fade_{c}_pct": (f"Capacity lost after {c} cycles", True) for c in CHECKPOINTS}, "sei_pct": ("Lithium lost to SEI growth", True),
@@ -184,6 +185,24 @@ def predict_design(design: dict) -> dict[str, float]:
     return {o: float(_value(gp.predict(x)[0], o)) for o, gp in surrogates().items()}
 
 
+def design_loss(design: dict) -> dict:
+    """Capacity lost by a design: the measured loss of real cells, reached faster or slower as simulated.
+
+    speed is the simulated loss over that of the design closest to the measured cells, at the same temperature.
+    """
+    d = {**REFERENCE, **design}
+    closest = predict_design({"charge_c": INPUTS["charge_c"][1], "temp_c": d["temp_c"]})
+    speed = predict_design(d)[FADE] / closest[FADE]
+    lost, at_least = anchor.loss(CYCLES, d["temp_c"], speed)
+    return {"speed": speed, "lost": lost, "at_least": at_least, "measured": anchor.loss(CYCLES, d["temp_c"])[0]}
+
+
+def shaky(design: dict) -> list[dict]:
+    """Inputs moved toward an end where the simulated effect depends on the simulator's settings."""
+    d = {**REFERENCE, **design}
+    return [r for r in anchor.fragile() if (d[r["input"]] - REFERENCE[r["input"]]) * (1 if r["end"] == "high" else -1) > 0]
+
+
 def effects() -> pd.DataFrame:
     """Each design input at both ends of its range, simulated directly, relative to the reference."""
     base, edge = load_sweep().iloc[0], pd.read_csv(EDGES, index_col=0)
@@ -232,11 +251,12 @@ def payload() -> dict:
         },
         "design": {
             "inputs": [{"key": k, "label": DESIGN_LABELS[k][0], "unit": DESIGN_LABELS[k][1],
-                        "min": v[1], "max": v[2], "step": 0.01 if v[2] < 3 else 1 if k == "temp_c" else 0.05, "value": v[0]}
+                        "min": v[1], "max": v[2], **({"from": TEMPS[0], "to": TEMPS[1]} if k == "temp_c" else {}), "step": 0.01 if v[2] < 3 else 1 if k == "temp_c" else 0.05, "value": v[0]}
                        for k, v in INPUTS.items()],
             "x": _unit(runs.query("status == 'ok'")[list(INPUTS)]).round(8).tolist(), "gps": gps,
             "failed": _unit(runs.query("status != 'ok'")[list(INPUTS)]).round(4).tolist(),
             "count": len(runs), "checkpoints": list(CHECKPOINTS), "check": real_check(),
+            "real": anchor.baseline(), "real_error": anchor.typical_error(), "fragile": anchor.fragile(),
         },
     }
 
@@ -255,7 +275,7 @@ def main() -> None:
     parser = argparse.ArgumentParser(description="Cell life from fabrication and design choices.")
     sub = parser.add_subparsers(dest="part", required=True)
     f = sub.add_parser("formation", help="measured: cycle life from formation settings")
-    g = sub.add_parser("design", help="simulated: aging relative to a reference cell")
+    g = sub.add_parser("design", help="capacity loss: measured starting point, simulated design effect")
     sub.add_parser("build", help="check the models and write tool/index.html")
     for k, (label, unit) in FORMATION_LABELS.items():
         f.add_argument(f"--{k}", type=float, help=f"{label} {unit}".strip())
@@ -277,12 +297,17 @@ def main() -> None:
             print(f"Closest recipe actually tested: {near['cycle_life']:.0f} cycles on average ({near['cells']:.0f} cells)")
             print("Based on measured NMC532/graphite pouch cells.")
         else:
-            p, base = predict_design(given), predict_design({})
-            print(f"Relative to the reference cell, over {CYCLES} simulated cycles:")
+            out = design_loss(given)
+            p, base = predict_design(given), predict_design({"temp_c": given.get("temp_c", REFERENCE["temp_c"])})
+            print(f"Estimated capacity lost after {CYCLES} cycles: {'more than ' if out['at_least'] else ''}{out['lost']:.1f}%")
+            print(f"Real cells of the reference type lost {out['measured']:.1f}% at this temperature. This design is simulated to age {out['speed']:.2f}x as fast.")
+            print("Simulated, against the reference design at the same temperature:")
             for o, (label, _) in DESIGN_OUTPUTS.items():
-                print(f"  {label:32s} {p[o] / base[o]:.2f}x")
-            print("Simulated trends, not a cycle life. Real cells of this type lost far more capacity: "
-                  "{1}% against {0}% simulated after 468 cycles.".format(*real_check()))
+                if not o.startswith("fade_"):
+                    print(f"  {label:32s} {p[o] / base[o]:.2f}x")
+            for r in shaky(given):
+                print(f"How much a {'larger' if r['end'] == 'high' else 'smaller'} {DESIGN_LABELS[r['input']][0].lower()} matters is uncertain: it depends on the simulator's settings.")
+            print("The starting loss is measured. The effect of the design is simulated and has not been checked on real cells.")
     except ValueError as err:
         parser.error(str(err))
 

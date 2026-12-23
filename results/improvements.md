@@ -94,10 +94,46 @@ At the ends of the ranges it was off by up to 8%, so those 16 simulations were a
 its final fit (post-hoc).
 
 Temperature needs care. At 45 °C the simulated cell lost less than at 25 °C (0.66x): SEI growth rose to 1.7x, but plating fell to 0.25x
-and loss of negative active material to 0.23x. Measured cells of this type do not show that benefit (next section).
+and loss of negative active material to 0.23x. Measured cells of this type do not show that benefit, so the tool takes the effect of temperature from them.
 
 No measured data here links electrode design to aging, so the design effects themselves are unchecked. The next section
-checks the simulator's overall aging.
+explains how the tool uses them.
+
+## Starting the tool from measured losses
+
+Retuning failed, so the design tool now starts from the measured loss of the 8 standard-cycling cells at the chosen temperature
+(16.6 to 41.8 °C). The simulator only says how much faster or slower a design ages: one that it says loses twice as much is
+treated as aging twice as fast. Past the last measurement the tool says "more than". The reference design at 25 °C and 1C charging
+now shows 14.4% after 500 cycles.
+
+| Check of the measured curve | Average miss (points) | Largest |
+|---|---|---|
+| Each cell predicted from the others at its temperature | 0.6 | 5.3 |
+| 25 °C predicted from 10 and 40 °C | 3.0 | 4.9 |
+| Different use: the drive-cycle cells (scored in the blind test below) | 3.0 | 7.0 |
+
+**The design effects are still unchecked on real cells.** As a partial check, I simulated them again at 25 °C with the tuned aging rates.
+By the rule set beforehand, 12 of 14 held up: same direction, and within 1.5 times of each other.
+
+| Input | Value | Published settings | Tuned settings | Holds up |
+|---|---|---|---|---|
+| Electrode loading | 2.5 mAh/cm² | 0.94x | 0.99x | yes |
+| Electrode loading | 6 mAh/cm² | 1.12x | 1.03x | yes |
+| N/P capacity ratio | 1.08 | 1.08x | 1.05x | yes |
+| N/P capacity ratio | 1.35 | 0.87x | 0.95x | yes |
+| Negative porosity | 0.2 | 1.05x | 0.99x | yes |
+| Negative porosity | 0.4 | 1.07x | 1.11x | yes |
+| Positive porosity | 0.22 | 0.98x | 0.95x | yes |
+| Positive porosity | 0.42 | 1.02x | 1.06x | yes |
+| Negative particle radius | 3 µm | 0.81x | 0.78x | yes |
+| Negative particle radius | 10 µm | 3.30x | 8.86x | **no** |
+| Positive particle radius | 2 µm | 0.90x | 0.68x | yes |
+| Positive particle radius | 8 µm | 1.47x | stopped early | **no** |
+| Charge rate in use | 0.5 C | 0.89x | 0.86x | yes |
+| Charge rate in use | 2 C | 1.33x | 1.29x | yes |
+
+Larger particles aged faster with both settings, but by very different amounts, so the tool warns when they are chosen. With tuned rates the cell
+with 10 µm negative particles lost nearly all its capacity, and the one with 8 µm positive particles stopped before 500 cycles.
 
 ## Checking the simulator against real cells
 
@@ -115,7 +151,8 @@ repair was made before any blind result was opened. Mean absolute error in capac
 | High charge only, 85-100% | 1.6 | 9.1 | 3.3 |
 
 **The primary test failed.** The limit was 3 points. "Copy the tuning cells" reuses their measured loss at the same temperature and
-charge moved, and it beat the tuned simulator on two of the three tests. So the tool keeps the published settings, as decided beforehand.
+charge moved, and it beat the tuned simulator on two of the three tests. So the tuned settings were dropped, as decided beforehand, and
+the tool now starts from the measured loss instead (previous section).
 
 The tuned model blames most of the damage on high current, so at the drive cycle's low average rate it lost 2 to 3% of the
 negative electrode's active material where 17 to 31% was measured (block 9). The drive cycle was simulated as a constant current, without its

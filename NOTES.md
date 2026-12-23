@@ -447,3 +447,12 @@ So the effect of temperature is measured, and the effects of electrode design an
 agree on its direction (or both are within 10% of no effect) and their ratios differ by less than 1.5 times. The tool names any input that fails.
 **Still sealed:** the losses in Experiment 2.2 (70-85% charge, 6 cells). Only its cycle, throughput and temperature columns were read. It is kept
 for a future physics model, since the tool makes no claim about partial charging.
+
+**Result (2026-12-23).** The measured curve misses held-out cells at the same temperature by 0.6 points on average (5.3 at worst, one 10 C cell),
+25 C predicted from 10 and 40 C by 3.0 (4.9 at worst), and the drive cycle by 3.0 (7.0 at worst, at 10 C). 14 of 15 tuned-rate simulations finished.
+12 of 14 design effects held up. The two that did not are the largest particles: 10 um negative (3.3 times with published rates, 8.9 with tuned
+rates, where the cell lost all its capacity) and 8 um positive (1.5 times, against a cell that stopped after 438 cycles). Both settings
+agree that larger particles age faster, not by how much. The tool warns when a particle slider moves above the reference.
+The tool shows 14.4% after 500 cycles for the reference design at 25 C and 1C charging, against 1.3% from the simulator alone and 13.8% measured (between
+the 16.6 and 28.2 C curves). These checks cover the starting curve only: no real cells with other designs were available.
+**Clean rebuild.** The repo and a clean copy, both reading the saved simulations, gave identical results, figures and tool files. 44 tests pass in both.

@@ -91,21 +91,24 @@ summary{cursor:pointer;font-size:14px;margin-top:16px}
 </section>
 
 <section>
-<div class="head"><h2>Electrode design, from simulation</h2><button id="d-reset">Reset</button></div>
-<p class="muted">Physics simulations of an NMC811/graphite-silicon cell over <span id="d-cycles"></span> cycles. Use them only to compare designs, never as a cycle life. Checked against real cells of this type, the simulator lost far too little capacity: <span id="d-sim"></span>% after 468 cycles at 25 °C, where real cells lost <span id="d-real"></span>%. It also has heat slowing aging, which the real cells did not show in full-charge cycling. Tuning it to those cells failed a blind test, so these are the published settings.</p>
+<div class="head"><h2>Electrode design, from measured cells and simulation</h2><button id="d-reset">Reset</button></div>
+<p class="muted">The starting point is measured: the capacity lost by 8 real NMC811/graphite-silicon cells (LG M50T) at three temperatures, with estimates in between. The effect of changing the design or charge rate is simulated and has not been checked on real cells.</p>
 <div class="grid"><div id="d-in"></div>
 <div class="result" aria-live="polite">
 <div class="muted" id="d-head"></div>
-<div class="big num" id="d-fade"></div>
-<p class="muted">Below 1× means slower aging. Bars run from ¼× to 4×, and the mark is the reference.</p>
+<div class="big num" id="d-loss"></div>
+<p class="num" id="d-speed"></p>
+<p class="muted" id="d-error"></p>
+<p class="muted">Simulated causes, against the reference design at the same temperature. Bars run from ¼× to 4×, and the mark is the reference.</p>
 <div id="d-bars"></div>
 <div class="warn" id="d-warn"></div>
 </div></div>
-<h3>Simulated capacity lost</h3>
-<div class="key"><span style="--c:var(--now)">Your design</span><span style="--c:var(--muted)">Reference cell</span></div>
+<h3>Capacity lost over time</h3>
+<div class="key"><span style="--c:var(--now)">Your design, estimated</span><span style="--c:var(--muted)">Real cells at this temperature, measured</span></div>
 <div class="chart" id="d-chart"></div>
+<details><summary>Why not use the simulator alone?</summary><p class="muted" style="margin-top:8px">On its own it loses far too little capacity: <span id="d-sim"></span>% after 468 cycles at 25 °C, where real cells lost <span id="d-real"></span>%. Tuning it did not fix that. So a design that it says loses twice as much is treated as aging twice as fast as the real cells. The real cells were charged at 0.3C, and the slowest rate simulated is 0.5C.</p></details>
 </section>
-<p class="muted" style="margin-top:32px">Formation data: Cui et al., Joule (2024) and Rhyu et al., Joule (2025), Zenodo 14916092, CC BY 4.0. Simulator: PyBaMM with the O'Kane et al. (2022) parameters. Real-cell check: Kirkaldy et al., J. Power Sources (2024), Zenodo 10637534, CC BY 4.0.</p>
+<p class="muted" style="margin-top:32px">Formation data: Cui et al., Joule (2024) and Rhyu et al., Joule (2025), Zenodo 14916092, CC BY 4.0. Simulator: PyBaMM with the O'Kane et al. (2022) parameters. Measured aging: Kirkaldy et al., J. Power Sources (2024), Zenodo 10637534, CC BY 4.0.</p>
 </main>
 <script>
 const DATA = /*DATA*/null;
@@ -157,7 +160,16 @@ function predictDesign(s) {
   return out;
 }
 const near = (list, u) => Math.min(...list.map(p => Math.sqrt(p.reduce((a, v, i) => a + (v - u[i]) ** 2, 0))), Infinity);
-const reference = predictDesign(Object.fromEntries(D.inputs.map(i => [i.key, i.value])));
+const START = Object.fromEntries(D.inputs.map(i => [i.key, i.value])), SLOWEST = D.inputs.find(i => i.key === 'charge_c').min;
+function mix(xs, ys, x) {
+  const k = Math.max(1, xs.findIndex((v, i) => i && x <= v)), t = Math.min(1, (x - xs[k - 1]) / (xs[k] - xs[k - 1]));
+  return ys[k - 1] + t * (ys[k] - ys[k - 1]);
+}
+// Measured loss after `cycles`, for a cell aging `speed` times as fast; `over` means the measurements ended before that
+function realLoss(cycles, temp, speed) {
+  const R = D.real, end = R.cycles.at(-1), n = Math.min(cycles * speed, end);
+  return { lost: mix(R.temps, R.loss.map(row => mix(R.cycles, row, n)), temp), over: cycles * speed > end };
+}
 
 function sliders(box, inputs, state, draw, reset) {
   const sync = {};
@@ -168,8 +180,8 @@ function sliders(box, inputs, state, draw, reset) {
     row.innerHTML = `<label for="${id}"><span></span><output for="${id}"></output></label><input type="range" id="${id}">`;
     row.querySelector('span').textContent = i.label;
     const el = row.querySelector('input'), o = row.querySelector('output');
-    el.min = to(i.min); el.max = to(i.max); el.step = log ? 'any' : i.step;
-    const put = v => { state[i.key] = Math.min(i.max, Math.max(i.min, v)); o.textContent = show(state[i.key], i.step) + (i.unit ? ' ' + i.unit : ''); };
+    const lo = i.from ?? i.min, hi = i.to ?? i.max; el.min = to(lo); el.max = to(hi); el.step = log ? 'any' : i.step;
+    const put = v => { state[i.key] = Math.min(hi, Math.max(lo, v)); o.textContent = show(state[i.key], i.step) + (i.unit ? ' ' + i.unit : ''); };
     el.addEventListener('input', () => { put(from(+el.value)); draw(); });
     sync[i.key] = v => { el.value = to(v); put(v); };
     box.appendChild(row);
@@ -277,41 +289,49 @@ for (const [k, g] of Object.entries(D.gps)) {
   $('d-bars').appendChild(b); bars[k] = b;
 }
 const FADE = `fade_${D.checkpoints.at(-1)}_pct`;
-$('d-cycles').textContent = D.checkpoints.at(-1);
 $('d-sim').textContent = D.check[0]; $('d-real').textContent = D.check[1];
-$('d-head').textContent = `Capacity lost after ${D.checkpoints.at(-1)} cycles, against the reference cell`;
-function designChart(p) {
-  const at = q => [[0, 0], ...D.checkpoints.map(c => [c, q[`fade_${c}_pct`]])], last = D.checkpoints.at(-1);
-  const top = Math.max(p[FADE], reference[FADE]) * 1.1, step = [0.5, 1, 2, 5, 10, 20].find(s => top / s <= 6) || 50;
+const LAST = D.checkpoints.at(-1);
+$('d-head').textContent = `Estimated capacity lost after ${LAST} cycles`;
+$('d-error').textContent = `The measured curve was off by ${D.real_error[0].toFixed(1)} points on average, and up to ${D.real_error[1].toFixed(1)} in the cold, for real cells discharged with a varying drive-cycle load. The error of the design effect is unknown.`;
+const amount = q => (q.over ? 'More than ' : '') + q.lost.toFixed(1) + '%';
+function designChart(speed) {
+  const temp = dState.temp_c, end = D.real.cycles.at(-1), stop = Math.min(LAST, end / speed);
+  const line = (v, to) => [...new Set([...D.real.cycles.map(c => c / v), ...D.checkpoints, to])].filter(c => c <= to).sort((a, b) => a - b).map(c => [c, realLoss(c, temp, v).lost]);
+  const mine = line(speed, stop), real = line(1, LAST), top = Math.max(mine.at(-1)[1], real.at(-1)[1]) * 1.1, step = [1, 2, 5].find(s => top / s <= 6);
   const max = Math.ceil(top / step) * step, ticks = Array.from({ length: Math.round(max / step) + 1 }, (_, i) => i * step);
-  const c = frame($('d-chart'), 280, { l: 40, r: 56, t: 28, b: 44 }, v => v / last, v => v / max, [0, ...D.checkpoints], ticks,
-    'Cycles', 'Capacity lost (%, simulated)');
-  for (const [q, cls, name] of [[reference, 'ref-line', 'Reference'], [p, 'now-line', 'Your design']]) {
-    put(c.svg, 'path', { d: at(q).map(([x, y], i) => (i ? 'L' : 'M') + c.X(x) + ' ' + c.Y(y)).join(''), class: cls });
-    for (const [x, y] of at(q).slice(1)) {
-      put(c.svg, 'circle', { cx: c.X(x), cy: c.Y(y), r: 4, class: cls === 'now-line' ? 'now' : 'tested' });
-      c.hover(put(c.svg, 'circle', { cx: c.X(x), cy: c.Y(y), r: 14, fill: 'transparent' }), [`${name}: ${y.toFixed(2)}% lost after ${x} cycles`], c.X(x), c.Y(y));
+  const c = frame($('d-chart'), 280, { l: 40, r: 64, t: 28, b: 44 }, v => v / LAST, v => v / max, [0, ...D.checkpoints], ticks, 'Cycles', 'Capacity lost (%)');
+  for (const [pts, v, cls, name] of [[real, 1, 'ref-line', 'Real cells'], [mine, speed, 'now-line', 'Your design']]) {
+    put(c.svg, 'path', { d: pts.map(([x, y], i) => (i ? 'L' : 'M') + c.X(x) + ' ' + c.Y(y)).join(''), class: cls });
+    for (const x of D.checkpoints.filter(q => q <= stop || v === 1)) {
+      const y = realLoss(x, temp, v).lost;
+      put(c.svg, 'circle', { cx: c.X(x), cy: c.Y(y), r: 4, class: v === 1 && cls === 'ref-line' ? 'tested' : 'now' });
+      c.hover(put(c.svg, 'circle', { cx: c.X(x), cy: c.Y(y), r: 14, fill: 'transparent' }), [`${name}: ${y.toFixed(1)}% lost after ${x} cycles`], c.X(x), c.Y(y));
     }
   }
-  put(c.svg, 'text', { x: c.X(last) + 10, y: c.Y(p[FADE]) + 4, class: 'lab' }, p[FADE].toFixed(2) + '%');
+  const [x, y] = mine.at(-1);
+  put(c.svg, 'text', { x: c.X(x) + 10, y: c.Y(y) + 4, class: 'lab' }, (stop < LAST ? '> ' : '') + y.toFixed(1) + '%');
 }
 const times = r => r.toFixed(2) + '×';
+const speedOf = p => p[FADE] / predictDesign({ ...START, charge_c: SLOWEST, temp_c: dState.temp_c })[FADE];
 function drawDesign() {
-  const p = predictDesign(dState), u = unit(dState);
-  $('d-fade').textContent = times(p[FADE] / reference[FADE]);
-  designChart(p);
+  const p = predictDesign(dState), u = unit(dState), base = predictDesign({ ...START, temp_c: dState.temp_c }), speed = speedOf(p);
+  const real = realLoss(LAST, dState.temp_c, 1).lost;
+  $('d-loss').textContent = amount(realLoss(LAST, dState.temp_c, speed));
+  $('d-speed').textContent = `Real cells lost ${real.toFixed(1)}% at this temperature. This design is simulated to age ${times(speed)} as fast.`;
+  designChart(speed);
   for (const [k, b] of Object.entries(bars)) {
-    const r = p[k] / reference[k], q = 50 + 25 * Math.max(-2, Math.min(2, Math.log2(r)));
+    const r = p[k] / base[k], q = 50 + 25 * Math.max(-2, Math.min(2, Math.log2(r)));
     b.querySelector('.num').textContent = times(r);
     const f = b.querySelector('.f'); f.style.left = Math.min(50, q) + '%'; f.style.width = Math.abs(q - 50) + '%';
   }
-  $('d-warn').textContent = near(D.failed, u) < near(D.x, u)
-    ? 'The closest simulated design could not finish the test, so treat this result with extra caution.' : '';
+  const weak = D.fragile.filter(f => (dState[f.input] - START[f.input]) * (f.end === 'high' ? 1 : -1) > 1e-9).map(f => (f.end === 'high' ? 'a larger ' : 'a smaller ') + D.inputs.find(i => i.key === f.input).label.toLowerCase());
+  $('d-warn').textContent = near(D.failed, u) < near(D.x, u) ? 'The closest simulated design could not finish the test, so treat this result with extra caution.'
+    : weak.length ? `How much ${weak.join(' or ')} matters is uncertain: it depends on the simulator's settings.` : '';
 }
 loadFormation = sliders($('f-in'), F.inputs, fState, drawFormation, $('f-reset'));
 drawPicks();
 sliders($('d-in'), D.inputs, dState, drawDesign, $('d-reset'));
-addEventListener('resize', () => { formationChart(predictFormation(fState)); designChart(predictDesign(dState)); });
+addEventListener('resize', () => { formationChart(predictFormation(fState)); designChart(speedOf(predictDesign(dState))); });
 </script>
 </body>
 </html>

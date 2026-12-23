@@ -2,13 +2,15 @@
 
 Run with:  python -m battery.improve
 The electrode simulations are read from results/design_sweep.csv and design_edges.csv; to redo
-them (about 35 minutes) run python -m battery.design first.
+them (about 3 hours) run python -m battery.design first.
 """
 from __future__ import annotations
 
 import pandas as pd
 
-from battery import electrochemistry, formation, savings, tool, unseen
+from battery import electrochemistry, factory, formation, savings, tool, unseen
+from battery.design import CYCLES
+from battery.formation import load_formation
 from battery.load import ROOT
 
 RESULTS = ROOT / "results"
@@ -26,7 +28,32 @@ def compute() -> None:
     cells, folds = formation.evaluate()
     cells.round(4).to_csv(RESULTS / "formation_predictions.csv", index_label="cell")
     folds.round(3).to_csv(RESULTS / "formation_folds.csv")
+    factory.main()
     tool.build()
+
+
+def factory_lines() -> list[str]:
+    """Formation time, recipe picks and reliability, from battery.factory's saved results."""
+    t, p, r = (pd.read_csv(RESULTS / f"formation_{n}.csv") for n in ("time", "picks", "reliability"))
+    test = pd.read_csv(RESULTS / "formation_reliability_tests.csv", index_col=0)["spearman"]
+    d = load_formation()
+    hours = factory.formation_hours(d, tool.time_model())["total"]
+    g = d.assign(total=hours).groupby("recipe")[["charge_1_c", "charge_2_c", "cycle_life", "total"]].mean()
+    top, fast = g.loc[g["cycle_life"].idxmax()], (g["charge_1_c"] >= 1) & (g["charge_2_c"] >= 1)
+    error = 100 * (t["predicted_h"] / t["measured_h"] - 1).abs()
+    return [
+        f"**Factory time.** The longest-lived recipe tested ({top['cycle_life']:,.0f} cycles on average, 3 cells) took only about "
+        f"{top['total']:.0f} hours,",
+        f"against a median of {g['total'].median():.0f}. The {fast.sum()} recipes with both charge steps at 1C or faster averaged "
+        f"{g.loc[fast, 'cycle_life'].mean():.0f} cycles, against",
+        f"{g.loc[~fast, 'cycle_life'].mean():.0f} for the rest. They also skipped the rest period, so speed is not the only difference, but the data's",
+        "authors report the same effect. Charging time is estimated from the settings with a median error of "
+        f"{error.median():.1f}%.",
+        "", f"In each of the five held-out groups, the three recipes predicted best outlived the group average, by {tool.pick_gain()}% overall.",
+        "The tool also names an untested recipe worth trying. That one is a guess to check, not a recommendation.",
+        "", f"Prediction error did not grow with distance from tested recipes (rank correlation {round(test['distance'], 2) + 0.0:.2f}), so the 90% range",
+        f"has one width inside the tested region. It widens past a distance of {r['distance'].quantile(0.9):.1f}, as a precaution.",
+    ]
 
 
 def report() -> None:
@@ -91,21 +118,28 @@ def report() -> None:
         f"cells. On recipes held out in five groups, median error is {f.median():.1f}% and the worst group {f.max():.1f}%.",
         f"The best published settings-only model has {formation.PUBLISHED['median']}% and {formation.PUBLISHED['max']}% on the same groups.",
         f"Guessing the typical life gives {folds['constant'].median():.1f}%. It underestimates the longest-lived cells.", "",
-        f"**Electrode design (simulated).** {ok} of {len(sweep)} simulated designs finished 100 cycles: 97 spread",
-        "across the ranges, then 14 with one input at an end of its range and the rest at the reference.",
-        "Fade in those 14, against the reference:", "",
+        *factory_lines(), "",
+        f"**Electrode design (simulated).** {ok} of {len(sweep)} simulated designs finished {CYCLES} cycles: 97 spread",
+        "across the ranges, then 16 with one input at an end of its range and the rest at the reference.",
+        f"Capacity lost after {CYCLES} cycles in those 16, against the reference:", "",
         "| Input | Lowest | Fade | Highest | Fade |", "|---|---|---|---|---|",
     ]
     for k, g in eff.groupby("input", sort=False):
         lo, hi = g.set_index("end").loc["low"], g.set_index("end").loc["high"]
         label, unit = tool.DESIGN_LABELS[k]
-        lines.append(f"| {label}{f' ({unit})' if unit else ''} | {lo['value']:g} | {lo['fade_pct']:.2f}x | {hi['value']:g} | {hi['fade_pct']:.2f}x |")
+        lines.append(f"| {label}{f' ({unit})' if unit else ''} | {lo['value']:g} | {lo[tool.FADE]:.2f}x | {hi['value']:g} | {hi[tool.FADE]:.2f}x |")
+    temp = eff[eff["input"] == "temp_c"].set_index("end").stack()
     lines += [
-        "", f"The fast model matches the simulator's fade to a median {check.loc['fade_pct', 'median_error_pct']:.1f}% "
-        f"(90th percentile {check.loc['fade_pct', 'p90_error_pct']:.1f}%).",
-        f"At the ends of the ranges it was off by up to {check.loc['fade_pct', 'edge_max_error_pct']:.0f}%, so those 14 simulations were added to",
-        "its final fit (post-hoc). None of this says anything",
-        "about real cells: no measured data here links electrode design to aging, and the simulated",
+        "", f"The fast model matches the simulator's fade to a median {check.loc[tool.FADE, 'median_error_pct']:.1f}% "
+        f"(90th percentile {check.loc[tool.FADE, 'p90_error_pct']:.1f}%).",
+        f"At the ends of the ranges it was off by up to {check.loc[tool.FADE, 'edge_max_error_pct']:.0f}%, so those 16 simulations were added to",
+        "its final fit (post-hoc).",
+        "", f"Temperature needs care. At 45 °C the simulated cell lost less than at 25 °C ({temp['high', tool.FADE]:.2f}x): SEI growth rose to "
+        f"{temp['high', 'sei_pct']:.1f}x, but plating fell to {temp['high', 'plating_pct']:.2f}x",
+        f"and loss of negative active material to {temp['high', 'lam_neg_pct']:.2f}x. Real cells usually age faster when hot. The model leaves out other",
+        "reactions that heat speeds up, and the simulated cells never rest. Cold is uncertain too, because the model's plating",
+        "reaction does not slow with temperature.",
+        "", "None of this says anything about real cells: no measured data here links electrode design to aging, and the simulated",
         "chemistry (NMC811/graphite-silicon) differs from both measured datasets.", "",
     ]
     (RESULTS / "improvements.md").write_text("\n".join(lines))

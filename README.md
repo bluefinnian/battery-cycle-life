@@ -60,12 +60,17 @@ batch's authors saw the same bias and attributed it to longer storage before tes
 
 - **Formation, from measured data.** Predicts cycle life from six settings of the first factory
   charge, using 178 lab-made NMC532/graphite cells. Median error is 10.4% on recipes it never saw
-  and 13.8% in the worst of five groups (published: 11.06% and 11.35%).
-- **Electrode design, from simulation.** Shows how loading, N/P ratio, porosity, particle size and
-  charge rate change aging against a reference cell. These are physics simulations (PyBaMM), not
-  validated against real cells, so read them as trends and not lifetimes.
-  Negative particle size mattered most: a 10 µm radius instead of 5.86 µm gave 2.7x the simulated
-  fade over 100 cycles. Charging at 2C instead of 1C gave 1.3x.
+  and 13.8% in the worst of five groups (published: 11.06% and 11.35%). It also estimates factory
+  time. The longest-lived recipe tested took about 17 hours, against a median of 115: here, slower
+  formation did not buy longer life. Given a time limit, the tool shows the best tested recipe and
+  an untested one worth trying, and warns when few similar cells were tested.
+- **Electrode design, from simulation.** Shows how loading, N/P ratio, porosity, particle size,
+  charge rate and temperature change aging against a reference cell, over 500 cycles. These are
+  physics simulations (PyBaMM), not validated against real cells, so read them as trends and not
+  lifetimes. Negative particle size mattered most: a 10 µm radius instead of 5.86 µm gave 3.3x the
+  simulated capacity loss. Cycling at 10 °C instead of 25 °C gave 2.7x, and charging at 2C instead
+  of 1C gave 1.3x. The simulated cell also aged more slowly at 45 °C. Real cells usually do the
+  opposite, and the model leaves out some of the reactions responsible.
 
 ![Simulated effect of electrode design](figures/design_effects.png)
 
@@ -97,7 +102,7 @@ Details for these three sections: [results/improvements.md](results/improvements
 Needs Python 3.11, curl and about 12 GB of disk. The second command downloads and verifies the
 data. The third rebuilds every table and figure from the raw files in a few minutes. The one exception
 is the electrode simulations: their saved results are used, and `.venv/bin/python -m battery.design`
-reruns them in about 35 minutes.
+reruns them in about 3 hours.
 
 ```bash
 python3.11 -m venv .venv && .venv/bin/pip install -r requirements.txt
@@ -115,6 +120,8 @@ Random seed: 42. Tests: `.venv/bin/python -m pytest`.
 - Small samples. The Full model's 95% interval on the primary test is 6.7 to 17.8%.
 - The interval widths rest on 14 calibration cells. Across 100 other random splits, coverage on
   the secondary test fell below 80% in 17.
+- In the formation data, the fastest recipes also skipped the rest period, so their longer life
+  cannot be credited to speed alone.
 - The Full model underestimates most of the longest-lived cells.
 - I used the feature sets the paper selected, so feature selection was not reproduced.
 

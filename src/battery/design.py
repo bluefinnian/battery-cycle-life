@@ -29,9 +29,10 @@ from battery.load import ROOT
 SWEEP = ROOT / "results" / "design_sweep.csv"
 EDGES = ROOT / "results" / "design_edges.csv"
 PARTIAL = ROOT / "data" / "processed" / "design_partial.jsonl"
-STALL_S = 1800  # no simulation finishing for this long means the pool has stalled
+STALL_S = 3600  # no simulation finishing for this long means the pool has stalled
 FARADAY = 96485.0
-CYCLES = 100
+CHECKPOINTS = (100, 200, 300, 400, 500)
+CYCLES = CHECKPOINTS[-1]
 BLOCK = 14
 STATE = {
     "sei": "Loss of capacity to negative SEI [A.h]",
@@ -49,6 +50,7 @@ INPUTS = {
     "neg_radius_um": (5.86, 3.0, 10.0),
     "pos_radius_um": (5.22, 2.0, 8.0),
     "charge_c": (1.0, 0.5, 2.0),
+    "temp_c": (25.0, 10.0, 45.0),
 }
 REFERENCE = {k: v[0] for k, v in INPUTS.items()}
 OPTIONS = {
@@ -86,12 +88,15 @@ def cell_parameters(design: dict):
         "Positive particle radius [m]": d["pos_radius_um"] * 1e-6,
         "Initial concentration in negative electrode [mol.m-3]": full,
         "Nominal cell capacity [A.h]": q * area * 10,
+        "Ambient temperature [K]": 273.15 + d["temp_c"], "Initial temperature [K]": 273.15 + d["temp_c"],
     })
     return p
 
 
 def simulate(design: dict, cycles: int = CYCLES) -> dict:
-    """Cycle one design and compare its state after cycle 2 with its state after the last cycle.
+    """Cycle one design and compare its state after cycle 2 with its state at each checkpoint.
+
+    The cell is held at one temperature. A design that stops early keeps the checkpoints it reached.
 
     Runs in blocks that pass on only the final state, freeing memory after each: one long
     solve keeps every cycle and grew to about 4 GB per design.
@@ -107,15 +112,32 @@ def simulate(design: dict, cycles: int = CYCLES) -> dict:
     rated = p["Nominal cell capacity [A.h]"]
     fresh = model = pybamm.lithium_ion.DFN(OPTIONS)
     done, seen = 0, {}
+    marks = [2, *(c for c in CHECKPOINTS if c < cycles), cycles]
+
+    def result(status):
+        if 2 not in seen:
+            return {**d, "status": status}
+        a, last = seen[2], max(seen)
+        out = {**d, "status": status, "capacity_ah": a["q"], "rated_ah": rated,
+               "energy_wh_per_l": a["e"] / (area * stack * 1000)}
+        out.update({f"fade_{c}_pct": 100 * (1 - seen[c]["q"] / a["q"]) for c in marks[1:] if c in seen})
+        if last == cycles:
+            b = seen[last]
+            out.update({
+                "sei_pct": 100 * (b["sei"] - a["sei"]) / rated,
+                "plating_pct": 100 * (b["plating"] - a["plating"]) / rated,
+                "lam_neg_pct": b["lam_neg"] - a["lam_neg"], "lam_pos_pct": b["lam_pos"] - a["lam_pos"]})
+        return out
+
     try:
         while done < cycles:
-            n = 2 if done == 0 else min(BLOCK, cycles - done)
+            n = min(BLOCK, next(m for m in marks if m > done) - done)
             s = pybamm.Simulation(model, parameter_values=p, experiment=pybamm.Experiment([step] * n),
                                   solver=pybamm.IDAKLUSolver()).solve(calc_esoh=False, save_at_cycles=[n])
             if len(s.cycles) < n or s.cycles[-1] is None:
-                return {**d, "status": f"stopped after {done + len(s.cycles)} cycles"}
+                return result(f"stopped after {done + len(s.cycles)} cycles")
             done += n
-            if done in (2, cycles):
+            if done in marks:
                 first, v = s.cycles[-1].steps[0], s.summary_variables
                 seen[done] = {
                     "q": float(np.ptp(first["Discharge capacity [A.h]"].entries)),
@@ -126,16 +148,8 @@ def simulate(design: dict, cycles: int = CYCLES) -> dict:
             del s
             gc.collect()
     except Exception as err:  # a failed solve is recorded, never dropped silently
-        return {**d, "status": f"{type(err).__name__} after {done} cycles: {str(err)[:80]}"}
-    a, b = seen[2], seen[cycles]
-    return {
-        **d, "status": "ok", "capacity_ah": a["q"], "rated_ah": rated,
-        "energy_wh_per_l": a["e"] / (area * stack * 1000),
-        "fade_pct": 100 * (1 - b["q"] / a["q"]),
-        "sei_pct": 100 * (b["sei"] - a["sei"]) / rated,
-        "plating_pct": 100 * (b["plating"] - a["plating"]) / rated,
-        "lam_neg_pct": b["lam_neg"] - a["lam_neg"], "lam_pos_pct": b["lam_pos"] - a["lam_pos"],
-    }
+        return result(f"{type(err).__name__} after {done} cycles: {str(err)[:80]}")
+    return result("ok")
 
 
 def designs(n: int) -> list[dict]:

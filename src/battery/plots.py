@@ -229,16 +229,17 @@ def formation_fit(d):
 
 def design_effects(effects, count: int):
     """Simulated fade when each design input moves across its range, others at the reference."""
-    from battery.tool import DESIGN_LABELS
+    from battery.design import CYCLES
+    from battery.tool import DESIGN_LABELS, FADE
 
     use_style()
-    wide = effects.pivot(index="input", columns="end", values=["fade_pct", "value"])
-    size = np.log(wide["fade_pct"]).abs().max(axis=1)
+    wide = effects.pivot(index="input", columns="end", values=[FADE, "value"])
+    size = np.log(wide[FADE]).abs().max(axis=1)
     fig, ax = plt.subplots(figsize=(8, 4.4))
     ax.axvline(1, color=MUTED, lw=1.3, zorder=1)
     order = size.sort_values().index
     for y, k in enumerate(order):
-        low, high = wide.loc[k, ("fade_pct", "low")], wide.loc[k, ("fade_pct", "high")]
+        low, high = wide.loc[k, (FADE, "low")], wide.loc[k, (FADE, "high")]
         ax.plot([low, high], [y, y], color="#b6d5f8", lw=5, solid_capstyle="round", zorder=2)
         ax.scatter([low], [y], s=64, color="#9dc8f7", edgecolor="white", zorder=3, label="Lowest value" if y == 0 else None)
         ax.scatter([high], [y], s=64, color="#0e3d7e", edgecolor="white", zorder=3, label="Highest value" if y == 0 else None)
@@ -247,13 +248,13 @@ def design_effects(effects, count: int):
         label, unit = DESIGN_LABELS[k]
         names.append(f"{label}\n{wide.loc[k, ('value', 'low')]:g} to {wide.loc[k, ('value', 'high')]:g} {unit}".strip())
     ax.set_yticks(range(len(order)), names, fontsize=9)
-    ax.set(xscale="log", xlabel="Capacity fade relative to the reference cell (log scale)",
+    ax.set(xscale="log", xlabel=f"Capacity lost after {CYCLES} cycles, relative to the reference cell (log scale)",
            title=f"Simulated effect of electrode design on aging ({count} simulations)")
-    ax.set_xticks([0.8, 1, 1.5, 2, 2.5], minor=False)
+    ax.set_xticks([0.7, 1, 1.5, 2, 3], minor=False)
     ax.xaxis.set_minor_locator(matplotlib.ticker.NullLocator())
     ax.xaxis.set_major_formatter(lambda x, _: f"{x:g}x")
     ax.grid(axis="y", visible=False)
-    ax.legend(loc="lower right", fontsize=9)
+    ax.legend(loc="lower right", fontsize=9, frameon=True, facecolor="white", edgecolor="none", framealpha=1)
     return fig
 
 

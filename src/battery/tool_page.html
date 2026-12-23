@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Cell life from fabrication and design</title>
 <style>
-:root{--bg:#fff;--panel:#f7f7f7;--ink:#191919;--muted:#5f5f5f;--line:#dedede;--blue:#2370cd;--soft:#b6d5f8;--warn:#a34410}
-@media (prefers-color-scheme:dark){:root{--bg:#161616;--panel:#202020;--ink:#f1f1f1;--muted:#adadad;--line:#3a3a3a;--blue:#6fb0f5;--soft:#28486b;--warn:#f2a071}}
+:root{--bg:#fff;--panel:#f7f7f7;--ink:#191919;--muted:#5f5f5f;--line:#dedede;--blue:#2370cd;--soft:#b6d5f8;--warn:#a34410;--dot:#9a9a9a;--now:#c2410c}
+@media (prefers-color-scheme:dark){:root{--bg:#161616;--panel:#202020;--ink:#f1f1f1;--muted:#adadad;--line:#3a3a3a;--blue:#6fb0f5;--soft:#28486b;--warn:#f2a071;--dot:#7d7d7d;--now:#f58a4b}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 -apple-system,"Segoe UI",Helvetica,Arial,sans-serif}
 main{max-width:980px;margin:0 auto;padding:40px 20px 64px}
@@ -37,6 +37,27 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-o
 .bar .f{position:absolute;height:10px;background:var(--blue);border-radius:4px}
 .bar .m{position:absolute;left:50%;top:-3px;width:2px;height:16px;background:var(--ink)}
 .warn{color:var(--warn);font-size:14px;min-height:1.5em}
+h3{font-size:16px;margin:32px 0 4px}
+.chart{position:relative}
+.chart svg{display:block;width:100%;overflow:visible}
+.chart text{fill:var(--muted);font-size:12px;font-variant-numeric:tabular-nums}
+.chart .lab{fill:var(--ink);font-weight:600}
+.grid-line{stroke:var(--line);stroke-width:1}
+.tested{fill:var(--dot);stroke:var(--bg);stroke-width:1.5;cursor:pointer}
+.tested:hover{fill:var(--ink)}
+.sug{fill:var(--blue);stroke:var(--bg);stroke-width:1.5;cursor:pointer}
+.sug-line{fill:none;stroke:var(--blue);stroke-width:2;stroke-dasharray:4 4}
+.now{fill:var(--now);stroke:var(--bg);stroke-width:2}
+.now-line{stroke:var(--now);stroke-width:2;fill:none}
+.ref-line{stroke:var(--muted);stroke-width:2;fill:none}
+.key{display:flex;flex-wrap:wrap;gap:4px 20px;font-size:14px;margin:8px 0}
+.key span::before{content:"";display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px;background:var(--c)}
+.tip{position:absolute;pointer-events:none;background:var(--ink);color:var(--bg);font-size:13px;line-height:1.35;padding:6px 10px;border-radius:6px;white-space:nowrap;visibility:hidden}
+.pick p{margin:4px 0 12px}
+table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
+th,td{text-align:right;padding:4px 8px;border-bottom:1px solid var(--line);white-space:nowrap}
+.scroll{overflow-x:auto;max-height:320px;margin-top:8px}
+summary{cursor:pointer;font-size:14px;margin-top:16px}
 </style>
 </head>
 <body>
@@ -52,24 +73,37 @@ button:focus-visible,input:focus-visible{outline:2px solid var(--blue);outline-o
 <div class="muted">Predicted cycle life</div>
 <div class="big num" id="f-life"></div>
 <div class="num" id="f-range"></div>
+<div class="num" id="f-time"></div>
 <div class="track"><div class="range" id="f-bar"></div><div class="dot" id="f-dot"></div></div>
 <div class="ends num"><span id="f-lo"></span><span id="f-hi"></span></div>
 <p class="muted" id="f-near"></p>
 <p class="muted" id="f-err"></p>
+<div class="warn" id="f-warn"></div>
 </div></div>
+<h3>Factory time against cell life</h3>
+<p class="muted">Time runs from the start of the first charge to the end of the rest. Click a dot to load its settings.</p>
+<div class="key"><span style="--c:var(--dot)">Tested recipe, measured</span><span style="--c:var(--blue)">Worth testing, predicted</span><span style="--c:var(--now)">Your settings, with 90% range</span></div>
+<div class="chart" id="f-chart"></div>
+<div class="grid"><div><div class="row"><label for="f-limit"><span>Longest factory time allowed</span><output id="f-limit-out" for="f-limit"></output></label><input type="range" id="f-limit" step="any"></div>
+<p class="muted">The model's idea is the best of thousands of predictions for a combination nobody has tested, so expect it to be optimistic. Treat it as an experiment to run. In a check on recipes the model had not seen, its top three picks lived <span id="f-pick"></span> longer than average.</p></div>
+<div class="result pick" id="f-picks"></div></div>
+<details><summary>Table of all 62 tested recipes</summary><div class="scroll"><table id="f-table"></table></div></details>
 </section>
 
 <section>
 <div class="head"><h2>Electrode design, from simulation</h2><button id="d-reset">Reset</button></div>
-<p class="muted">Physics simulations of an NMC811/graphite-silicon cell over 100 cycles at 25 °C. They show trends against a reference cell. They have not been checked against real cells and are not a cycle life.</p>
+<p class="muted">Physics simulations of an NMC811/graphite-silicon cell over <span id="d-cycles"></span> cycles. They show trends against a reference cell. They have not been checked against real cells and are not a cycle life. Be most careful with temperature: real cells usually age faster when hot, but the model leaves out some of the reactions that cause it.</p>
 <div class="grid"><div id="d-in"></div>
 <div class="result" aria-live="polite">
-<div class="muted">Capacity fade against the reference cell</div>
+<div class="muted" id="d-head"></div>
 <div class="big num" id="d-fade"></div>
 <p class="muted">Below 1× means slower aging. Bars run from ¼× to 4×, and the mark is the reference.</p>
 <div id="d-bars"></div>
 <div class="warn" id="d-warn"></div>
 </div></div>
+<h3>Simulated capacity lost</h3>
+<div class="key"><span style="--c:var(--now)">Your design</span><span style="--c:var(--muted)">Reference cell</span></div>
+<div class="chart" id="d-chart"></div>
 </section>
 <p class="muted" style="margin-top:32px">Formation data: Cui et al., Joule (2024) and Rhyu et al., Joule (2025), Zenodo 14916092, CC BY 4.0. Simulator: PyBaMM with the O'Kane et al. (2022) parameters.</p>
 </main>
@@ -88,15 +122,23 @@ function predictFormation(s) {
     while (t.l[n] !== -1) n = x[t.f[n]] <= t.t[n] ? t.l[n] : t.r[n];
     y += F.rate * t.v[n];
   }
-  return { life: 10 ** y, low: 10 ** (y - F.spread), high: 10 ** (y + F.spread) };
+  const away = F.recipes.map(r => distance(r, s)), stretch = Math.max(1, Math.min(...away) / F.limit);
+  return { life: 10 ** y, low: 10 ** (y - F.spread * stretch), high: 10 ** (y + F.spread * stretch),
+    stretch, similar: away.filter(d => d <= F.limit).length, ...hours(s) };
+}
+const asRow = r => Object.fromEntries(F.inputs.map((i, k) => [i.key, r[k]]));
+function distance(r, s) {
+  const f = (v, i) => isLog(F.inputs[i].key) ? Math.log10(v) : v;
+  return Math.sqrt(F.inputs.reduce((a, inp, i) => a + ((f(r[i], i) - f(s[inp.key], i)) / F.sd[i]) ** 2, 0));
+}
+function hours(s) {
+  const a = 1 / (s.charge_1_c * F.one_c_amp), b = 1 / (s.charge_2_c * F.one_c_amp), v = s.switch_v - 3.85, t = F.time;
+  const equipment = t[0] * a + t[1] * v * a + t[2] * b + t[3] * v * b + t[4] + F.slow + 2 * F.slow * s.extra_cycles;
+  return { equipment, total: equipment + s.rest_h };
 }
 function nearestRecipe(s) {
-  const f = (v, i) => isLog(F.inputs[i].key) ? Math.log10(v) : v;
   let best = null, bd = Infinity;
-  for (const r of F.recipes) {
-    const d = F.inputs.reduce((a, inp, i) => a + ((f(r[i], i) - f(s[inp.key], i)) / F.sd[i]) ** 2, 0);
-    if (d < bd) { bd = d; best = r; }
-  }
+  for (const r of F.recipes) { const d = distance(r, s); if (d < bd) { bd = d; best = r; } }
   return { life: best[6], cells: best[7] };
 }
 const unit = s => D.inputs.map(i => (s[i.key] - i.min) / (i.max - i.min));
@@ -118,7 +160,7 @@ const near = (list, u) => Math.min(...list.map(p => Math.sqrt(p.reduce((a, v, i)
 const reference = predictDesign(Object.fromEntries(D.inputs.map(i => [i.key, i.value])));
 
 function sliders(box, inputs, state, draw, reset) {
-  const sync = [];
+  const sync = {};
   for (const i of inputs) {
     const row = document.createElement('div'); row.className = 'row';
     const id = box.id + '-' + i.key, log = isLog(i.key);
@@ -129,11 +171,42 @@ function sliders(box, inputs, state, draw, reset) {
     el.min = to(i.min); el.max = to(i.max); el.step = log ? 'any' : i.step;
     const put = v => { state[i.key] = Math.min(i.max, Math.max(i.min, v)); o.textContent = show(state[i.key], i.step) + (i.unit ? ' ' + i.unit : ''); };
     el.addEventListener('input', () => { put(from(+el.value)); draw(); });
-    sync.push(() => { el.value = to(i.value); put(i.value); });
+    sync[i.key] = v => { el.value = to(v); put(v); };
     box.appendChild(row);
   }
-  const all = () => { sync.forEach(f => f()); draw(); };
-  reset.addEventListener('click', all); all();
+  const load = values => { for (const i of inputs) sync[i.key](values[i.key]); draw(); };
+  const start = Object.fromEntries(inputs.map(i => [i.key, i.value]));
+  reset.addEventListener('click', () => load(start)); load(start);
+  return load;
+}
+
+// ---- charts ----
+const NS = 'http://www.w3.org/2000/svg';
+function put(parent, tag, attrs, text) {
+  const e = document.createElementNS(NS, tag);
+  for (const [k, v] of Object.entries(attrs)) e.setAttribute(k, v);
+  if (text !== undefined) e.textContent = text;
+  parent.appendChild(e); return e;
+}
+function frame(box, H, m, x, y, xt, yt, xl, yl, xf = String, yf = String) {
+  box.replaceChildren();
+  const W = Math.max(280, box.clientWidth), svg = put(box, 'svg', { height: H, viewBox: `0 0 ${W} ${H}`, role: 'img', 'aria-label': yl + ' against ' + xl });
+  const X = v => m.l + (W - m.l - m.r) * x(v), Y = v => H - m.b - (H - m.t - m.b) * y(v);
+  for (const v of yt) { put(svg, 'line', { x1: m.l, x2: W - m.r, y1: Y(v), y2: Y(v), class: 'grid-line' }); put(svg, 'text', { x: m.l - 8, y: Y(v) + 4, 'text-anchor': 'end' }, yf(v)); }
+  for (const v of xt) put(svg, 'text', { x: X(v), y: H - m.b + 18, 'text-anchor': 'middle' }, xf(v));
+  put(svg, 'text', { x: m.l + (W - m.l - m.r) / 2, y: H - 4, 'text-anchor': 'middle' }, xl);
+  put(svg, 'text', { x: 0, y: 12 }, yl);
+  const tip = document.createElement('div'); tip.className = 'tip'; box.appendChild(tip);
+  const hover = (e, lines, cx, cy) => {
+    e.addEventListener('pointerenter', () => {
+      tip.replaceChildren(...lines.map(t => { const d = document.createElement('div'); d.textContent = t; return d; }));
+      tip.style.visibility = 'visible';
+      tip.style.left = Math.max(0, Math.min(W - tip.offsetWidth, cx - tip.offsetWidth / 2)) + 'px';
+      tip.style.top = cy - tip.offsetHeight - 12 + 'px';
+    });
+    e.addEventListener('pointerleave', () => { tip.style.visibility = 'hidden'; });
+  };
+  return { svg, X, Y, W, hover };
 }
 
 const lives = F.recipes.map(r => r[6]), LO = 400, HI = 1700;
@@ -144,23 +217,88 @@ function drawFormation() {
   $('f-range').textContent = `90% range: ${p.low.toFixed(0)} to ${p.high.toFixed(0)}`;
   $('f-bar').style.left = pos(p.low) + '%'; $('f-bar').style.width = pos(p.high) - pos(p.low) + '%';
   $('f-dot').style.left = pos(p.life) + '%';
-  $('f-near').textContent = `Closest recipe actually tested: ${n.life.toFixed(0)} cycles on average (${n.cells} cells).`;
+  $('f-time').textContent = `Factory time: about ${hrs(p.equipment)} on equipment` + (fState.rest_h ? `, ${hrs(p.total)} with the rest` : ', no rest');
+  $('f-warn').textContent = p.stretch > 1 ? 'Few similar cells were tested, so this is a stretch and the range is widened.' : '';
+  formationChart(p);
+  $('f-near').textContent = `${p.similar} of ${F.recipes.length} tested recipes are similar. Closest recipe actually tested: ${n.life.toFixed(0)} cycles on average (${n.cells} cells).`;
+}
+const hrs = h => h < 10 ? h.toFixed(1) + ' h' : h.toFixed(0) + ' h';
+const TESTED = F.recipes.map(r => ({ s: asRow(r), life: r[6], cells: r[7], ...hours(asRow(r)) }));
+const SUGGESTED = F.suggested.map(r => ({ s: asRow(r), life: r[6], total: r[7] }));
+const T0 = 5, T1 = 300, L0 = 400, L1 = 1600;
+const say = s => F.inputs.map(i => `${i.label}: ${show(s[i.key], i.step)}${i.unit ? ' ' + i.unit : ''}`);
+let loadFormation = () => {};
+function formationChart(p) {
+  const lx = v => Math.log(v / T0) / Math.log(T1 / T0), ly = v => (v - L0) / (L1 - L0);
+  const c = frame($('f-chart'), 340, { l: 48, r: 12, t: 28, b: 44 }, lx, ly, [5, 10, 20, 50, 100, 200], [400, 600, 800, 1000, 1200, 1400, 1600],
+    'Total factory time (hours, log scale)', 'Cycle life (cycles)', String, v => v.toLocaleString('en-US'));
+  const line = SUGGESTED.map((q, i) => (i ? `H${c.X(q.total)}` : `M${c.X(q.total)} ${c.Y(q.life)}`) + `V${c.Y(q.life)}`).join('') + `H${c.X(T1)}`;
+  put(c.svg, 'path', { d: line, class: 'sug-line' });
+  const dot = (q, cls, r, head) => {
+    const e = put(c.svg, 'circle', { cx: c.X(q.total), cy: c.Y(q.life), r, class: cls });
+    c.hover(e, [head, ...say(q.s)], c.X(q.total), c.Y(q.life));
+    e.addEventListener('click', () => loadFormation(q.s));
+  };
+  TESTED.forEach(q => dot(q, 'tested', 5, `Measured: ${q.life.toFixed(0)} cycles, ${hrs(q.total)} (${q.cells} cells)`));
+  SUGGESTED.forEach(q => dot(q, 'sug', 6, `Predicted: ${q.life.toFixed(0)} cycles, ${hrs(q.total)}`));
+  const x = c.X(p.total), clip = v => Math.min(L1, Math.max(L0, v));
+  put(c.svg, 'path', { d: `M${x} ${c.Y(clip(p.low))}V${c.Y(clip(p.high))}`, class: 'now-line', 'pointer-events': 'none' });
+  put(c.svg, 'circle', { cx: x, cy: c.Y(clip(p.life)), r: 7, class: 'now', 'pointer-events': 'none' });
+}
+function drawPicks() {
+  const limit = Math.exp(+$('f-limit').value), box = $('f-picks');
+  $('f-limit-out').textContent = hrs(limit); box.replaceChildren();
+  const best = list => list.filter(q => q.total <= limit).sort((a, b) => b.life - a.life)[0];
+  for (const [title, q, word] of [['Best recipe actually tested', best(TESTED), 'measured'], ["Worth testing next, according to the model", best(SUGGESTED), 'predicted']]) {
+    const h = document.createElement('div'), t = document.createElement('p'); h.className = 'muted'; h.textContent = title; box.append(h, t);
+    if (!q) { t.textContent = 'None this fast.'; continue; }
+    t.textContent = `${q.life.toFixed(0)} cycles ${word}, in ${hrs(q.total)}`;
+    if (word === 'predicted') { const g = predictFormation(q.s); t.textContent += `. 90% range ${g.low.toFixed(0)} to ${g.high.toFixed(0)}, with only ${g.similar} similar recipe${g.similar === 1 ? '' : 's'} tested.`; }
+    const b = document.createElement('button'); b.textContent = 'Load settings'; b.setAttribute('aria-label', 'Load settings: ' + title);
+    b.addEventListener('click', () => loadFormation(q.s)); t.append(document.createElement('br'), b);
+  }
+}
+{
+  const l = $('f-limit'); l.min = Math.log(6); l.max = Math.log(270); l.value = Math.log(24); l.addEventListener('input', drawPicks);
+  $('f-pick').textContent = F.pick_gain + '%';
+  const head = ['Life (cycles)', 'Factory time (h)', ...F.inputs.map(i => i.label + (i.unit ? ` (${i.unit})` : ''))];
+  const row = (tag, cells) => { const r = document.createElement('tr'); cells.forEach(v => { const c = document.createElement(tag); c.textContent = v; r.appendChild(c); }); return r; };
+  $('f-table').append(row('th', head), ...[...TESTED].sort((a, b) => b.life - a.life).map(q => row('td', [q.life.toFixed(0), q.total.toFixed(1), ...F.inputs.map(i => show(q.s[i.key], i.step))])));
 }
 $('f-lo').textContent = LO; $('f-hi').textContent = HI.toLocaleString('en-US') + ' cycles';
 $('f-err').textContent = `Typical error on recipes the model never saw: ${F.error[0].toFixed(1)}%, or ${F.error[1].toFixed(1)}% in the worst of five groups.`;
 
 const bars = {};
 for (const [k, g] of Object.entries(D.gps)) {
-  if (k === 'fade_pct') continue;
+  if (k.startsWith('fade_')) continue;
   const b = document.createElement('div'); b.className = 'bar';
   b.innerHTML = '<div><span></span><span class="num"></span></div><div class="t"><div class="f"></div><div class="m"></div></div>';
   b.querySelector('span').textContent = g.label;
   $('d-bars').appendChild(b); bars[k] = b;
 }
+const FADE = `fade_${D.checkpoints.at(-1)}_pct`;
+$('d-cycles').textContent = D.checkpoints.at(-1);
+$('d-head').textContent = `Capacity lost after ${D.checkpoints.at(-1)} cycles, against the reference cell`;
+function designChart(p) {
+  const at = q => [[0, 0], ...D.checkpoints.map(c => [c, q[`fade_${c}_pct`]])], last = D.checkpoints.at(-1);
+  const top = Math.max(p[FADE], reference[FADE]) * 1.1, step = [0.5, 1, 2, 5, 10, 20].find(s => top / s <= 6) || 50;
+  const max = Math.ceil(top / step) * step, ticks = Array.from({ length: Math.round(max / step) + 1 }, (_, i) => i * step);
+  const c = frame($('d-chart'), 280, { l: 40, r: 56, t: 28, b: 44 }, v => v / last, v => v / max, [0, ...D.checkpoints], ticks,
+    'Cycles', 'Capacity lost (%, simulated)');
+  for (const [q, cls, name] of [[reference, 'ref-line', 'Reference'], [p, 'now-line', 'Your design']]) {
+    put(c.svg, 'path', { d: at(q).map(([x, y], i) => (i ? 'L' : 'M') + c.X(x) + ' ' + c.Y(y)).join(''), class: cls });
+    for (const [x, y] of at(q).slice(1)) {
+      put(c.svg, 'circle', { cx: c.X(x), cy: c.Y(y), r: 4, class: cls === 'now-line' ? 'now' : 'tested' });
+      c.hover(put(c.svg, 'circle', { cx: c.X(x), cy: c.Y(y), r: 14, fill: 'transparent' }), [`${name}: ${y.toFixed(2)}% lost after ${x} cycles`], c.X(x), c.Y(y));
+    }
+  }
+  put(c.svg, 'text', { x: c.X(last) + 10, y: c.Y(p[FADE]) + 4, class: 'lab' }, p[FADE].toFixed(2) + '%');
+}
 const times = r => r.toFixed(2) + '×';
 function drawDesign() {
   const p = predictDesign(dState), u = unit(dState);
-  $('d-fade').textContent = times(p.fade_pct / reference.fade_pct);
+  $('d-fade').textContent = times(p[FADE] / reference[FADE]);
+  designChart(p);
   for (const [k, b] of Object.entries(bars)) {
     const r = p[k] / reference[k], q = 50 + 25 * Math.max(-2, Math.min(2, Math.log2(r)));
     b.querySelector('.num').textContent = times(r);
@@ -169,8 +307,10 @@ function drawDesign() {
   $('d-warn').textContent = near(D.failed, u) < near(D.x, u)
     ? 'The closest simulated design could not finish the test, so treat this result with extra caution.' : '';
 }
-sliders($('f-in'), F.inputs, fState, drawFormation, $('f-reset'));
+loadFormation = sliders($('f-in'), F.inputs, fState, drawFormation, $('f-reset'));
+drawPicks();
 sliders($('d-in'), D.inputs, dState, drawDesign, $('d-reset'));
+addEventListener('resize', () => { formationChart(predictFormation(fState)); designChart(predictDesign(dState)); });
 </script>
 </body>
 </html>

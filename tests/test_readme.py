@@ -50,7 +50,16 @@ def test_improvement_numbers():
     assert f"Median error is {f.median():.1f}% on recipes it never saw and {f.max():.1f}% in the worst" in README
     shift = pd.read_csv(R / "electrochemistry.csv", index_col=0).loc["peak_shift_mv", "spearman"]
     assert f"(rank correlation {shift:.2f})" in README
-    e = pd.read_csv(R / "design_effects.csv").set_index(["input", "end"])["fade_pct"]
+    e = pd.read_csv(R / "design_effects.csv").set_index(["input", "end"])["fade_500_pct"]
     assert e.idxmax() == ("neg_radius_um", "high")
-    assert f"gave {e['neg_radius_um', 'high']:.1f}x the simulated fade" in README
+    assert f"gave {e['neg_radius_um', 'high']:.1f}x the simulated capacity loss" in README
+    assert f"instead of 25 °C gave {e['temp_c', 'low']:.1f}x" in README
     assert f"instead of 1C gave {e['charge_c', 'high']:.1f}x" in README
+    assert e["temp_c", "high"] < 1
+    from battery import factory, tool
+    from battery.formation import load_formation
+
+    d = load_formation()
+    g = d.assign(total=factory.formation_hours(d, tool.time_model())["total"]).groupby("recipe")[["cycle_life", "total"]].mean()
+    assert (f"took about {g.loc[g['cycle_life'].idxmax(), 'total']:.0f} hours, against a median of "
+            f"{g['total'].median():.0f}:") in README

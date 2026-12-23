@@ -83,18 +83,35 @@ def test_tool_rejects_values_outside_the_data():
 
 
 def test_tool_agrees_with_direct_simulations_at_the_range_ends():
-    from battery.tool import effects, predict_design
+    from battery.tool import FADE, effects, predict_design
 
-    base = predict_design({})["fade_pct"]
+    base = predict_design({})[FADE]
     for r in effects().itertuples():
-        assert predict_design({r.input: r.value})["fade_pct"] / base == pytest.approx(r.fade_pct, rel=0.05)
+        assert predict_design({r.input: r.value})[FADE] / base == pytest.approx(getattr(r, FADE), rel=0.05)
+
+
+def test_charging_time_estimate_matches_measured_time():
+    t = pd.read_csv(ROOT / "results" / "formation_time.csv")
+    assert (t["predicted_h"] / t["measured_h"] - 1).abs().median() < 0.06
+
+
+def test_range_widens_only_far_from_tested_recipes():
+    from battery.tool import predict_formation, recipes
+
+    at_recipe = predict_formation(recipes()[SETTINGS].iloc[0].to_dict())
+    far = predict_formation({"charge_1_c": 2.75, "charge_2_c": 0.02, "switch_v": 3.6, "extra_cycles": 5,
+                             "temp_c": 25, "rest_h": 168})
+    assert at_recipe["stretch"] == 1 and at_recipe["similar"] >= 1
+    assert far["stretch"] > 1
+    assert np.log(far["high"] / far["low"]) == pytest.approx(
+        far["stretch"] * np.log(at_recipe["high"] / at_recipe["low"]))
 
 
 def test_page_holds_the_current_models():
-    from battery.tool import PAGE, payload
+    from battery.tool import FADE, PAGE, payload
 
     text = PAGE.read_text()
     saved = json.loads(text.split("const DATA = ", 1)[1].split(";\n", 1)[0])
     now = json.loads(json.dumps(payload()))
     assert saved["formation"]["recipes"] == now["formation"]["recipes"]
-    assert np.allclose(saved["design"]["gps"]["fade_pct"]["alpha"], now["design"]["gps"]["fade_pct"]["alpha"], rtol=1e-3)
+    assert np.allclose(saved["design"]["gps"][FADE]["alpha"], now["design"]["gps"][FADE]["alpha"], rtol=1e-3)

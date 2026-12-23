@@ -63,22 +63,40 @@ cells. On recipes held out in five groups, median error is 10.4% and the worst g
 The best published settings-only model has 11.06% and 11.35% on the same groups.
 Guessing the typical life gives 17.4%. It underestimates the longest-lived cells.
 
-**Electrode design (simulated).** 111 of 111 simulated designs finished 100 cycles: 97 spread
-across the ranges, then 14 with one input at an end of its range and the rest at the reference.
-Fade in those 14, against the reference:
+**Factory time.** The longest-lived recipe tested (1,173 cycles on average, 3 cells) took only about 17 hours,
+against a median of 115. The 10 recipes with both charge steps at 1C or faster averaged 941 cycles, against
+718 for the rest. They also skipped the rest period, so speed is not the only difference, but the data's
+authors report the same effect. Charging time is estimated from the settings with a median error of 5.1%.
+
+In each of the five held-out groups, the three recipes predicted best outlived the group average, by 29% overall.
+The tool also names an untested recipe worth trying. That one is a guess to check, not a recommendation.
+
+Prediction error did not grow with distance from tested recipes (rank correlation 0.00), so the 90% range
+has one width inside the tested region. It widens past a distance of 2.0, as a precaution.
+
+**Electrode design (simulated).** 113 of 113 simulated designs finished 500 cycles: 97 spread
+across the ranges, then 16 with one input at an end of its range and the rest at the reference.
+Capacity lost after 500 cycles in those 16, against the reference:
 
 | Input | Lowest | Fade | Highest | Fade |
 |---|---|---|---|---|
-| Electrode loading (mAh/cm²) | 2.5 | 0.95x | 6 | 1.11x |
-| N/P capacity ratio | 1.08 | 1.11x | 1.35 | 0.89x |
-| Negative porosity | 0.2 | 1.08x | 0.4 | 1.07x |
-| Positive porosity | 0.22 | 0.99x | 0.42 | 1.01x |
-| Negative particle radius (µm) | 3 | 0.91x | 10 | 2.68x |
-| Positive particle radius (µm) | 2 | 0.93x | 8 | 1.32x |
-| Charge rate in use (C) | 0.5 | 0.94x | 2 | 1.35x |
+| Electrode loading (mAh/cm²) | 2.5 | 0.94x | 6 | 1.12x |
+| N/P capacity ratio | 1.08 | 1.08x | 1.35 | 0.87x |
+| Negative porosity | 0.2 | 1.05x | 0.4 | 1.07x |
+| Positive porosity | 0.22 | 0.98x | 0.42 | 1.02x |
+| Negative particle radius (µm) | 3 | 0.81x | 10 | 3.30x |
+| Positive particle radius (µm) | 2 | 0.90x | 8 | 1.47x |
+| Charge rate in use (C) | 0.5 | 0.89x | 2 | 1.33x |
+| Cell temperature in use (°C) | 10 | 2.71x | 45 | 0.66x |
 
-The fast model matches the simulator's fade to a median 2.6% (90th percentile 7.9%).
-At the ends of the ranges it was off by up to 10%, so those 14 simulations were added to
-its final fit (post-hoc). None of this says anything
-about real cells: no measured data here links electrode design to aging, and the simulated
+The fast model matches the simulator's fade to a median 2.3% (90th percentile 7.3%).
+At the ends of the ranges it was off by up to 8%, so those 16 simulations were added to
+its final fit (post-hoc).
+
+Temperature needs care. At 45 °C the simulated cell lost less than at 25 °C (0.66x): SEI growth rose to 1.7x, but plating fell to 0.25x
+and loss of negative active material to 0.23x. Real cells usually age faster when hot. The model leaves out other
+reactions that heat speeds up, and the simulated cells never rest. Cold is uncertain too, because the model's plating
+reaction does not slow with temperature.
+
+None of this says anything about real cells: no measured data here links electrode design to aging, and the simulated
 chemistry (NMC811/graphite-silicon) differs from both measured datasets.

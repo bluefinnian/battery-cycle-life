@@ -22,8 +22,9 @@ from sklearn.gaussian_process.kernels import RBF, ConstantKernel, WhiteKernel
 from sklearn.model_selection import KFold
 
 from battery import SEED
-from battery.design import EDGES, INPUTS, REFERENCE, SWEEP
-from battery.formation import RESULTS, SETTINGS, design_matrix, load_formation, search
+from battery.design import CHECKPOINTS, CYCLES, EDGES, INPUTS, REFERENCE, SWEEP
+from battery import factory
+from battery.formation import ONE_C_AMP, RESULTS, SETTINGS, design_matrix, load_formation, search
 from battery.load import ROOT
 
 PAGE = ROOT / "tool" / "index.html"
@@ -38,11 +39,12 @@ DESIGN_LABELS = {
     "loading_mah_cm2": ("Electrode loading", "mAh/cm²"), "np_ratio": ("N/P capacity ratio", ""),
     "neg_porosity": ("Negative porosity", ""), "pos_porosity": ("Positive porosity", ""),
     "neg_radius_um": ("Negative particle radius", "µm"), "pos_radius_um": ("Positive particle radius", "µm"),
-    "charge_c": ("Charge rate in use", "C"),
+    "charge_c": ("Charge rate in use", "C"), "temp_c": ("Cell temperature in use", "°C"),
 }
+FADE = f"fade_{CYCLES}_pct"
 # output: (label, fitted on a log scale)
 DESIGN_OUTPUTS = {
-    "fade_pct": ("Capacity fade", True), "sei_pct": ("Lithium lost to SEI growth", True),
+    **{f"fade_{c}_pct": (f"Capacity lost after {c} cycles", True) for c in CHECKPOINTS}, "sei_pct": ("Lithium lost to SEI growth", True),
     "plating_pct": ("Lithium lost to plating", True),
     "lam_neg_pct": ("Negative active material lost", True),
     "energy_wh_per_l": ("Energy density", False),
@@ -78,6 +80,23 @@ def nearest_recipe(settings: dict) -> pd.Series:
     return r.iloc[int((((x - q) / x.std(axis=0)) ** 2).sum(axis=1).argmin())]
 
 
+@functools.cache
+def time_model() -> np.ndarray:
+    return factory.fit_time(load_formation(), factory.measured_charge_hours())
+
+
+@functools.cache
+def distance_limit() -> float:
+    """Past this, a recipe is less like the tested ones than the held-out recipes were."""
+    return float(pd.read_csv(RESULTS / "formation_reliability.csv")["distance"].quantile(0.9))
+
+
+def pick_gain() -> int:
+    """How much longer the model's three best held-out picks lived than the average recipe, in %."""
+    p = pd.read_csv(RESULTS / "formation_picks.csv")
+    return round(100 * (p["picked"].mean() / p["average"].mean() - 1))
+
+
 def predict_formation(settings: dict) -> dict[str, float]:
     s = {**formation_defaults(), **settings}
     r = recipes()
@@ -85,8 +104,13 @@ def predict_formation(settings: dict) -> dict[str, float]:
         if not r[k].min() <= v <= r[k].max():
             raise ValueError(f"{k} = {v} is outside the tested range {r[k].min():g} to {r[k].max():g}")
     life = float(formation_model().predict(design_matrix(pd.DataFrame([s])))[0])
-    w = 10 ** formation_spread()
-    return {"cycle_life": life, "low": life / w, "high": life * w}
+    x = design_matrix(r)
+    away = factory.distances(design_matrix(pd.DataFrame([s])), x, x.std(axis=0))[0]
+    stretch = max(1.0, away.min() / distance_limit())  # a precaution: see NOTES.md, "Reliability"
+    w = 10 ** (formation_spread() * stretch)
+    hours = factory.formation_hours(pd.DataFrame([s]), time_model()).iloc[0]
+    return {"cycle_life": life, "low": life / w, "high": life * w, "similar": int((away <= distance_limit()).sum()),
+            "stretch": float(stretch), "equipment_h": float(hours["equipment"]), "total_h": float(hours["total"])}
 
 
 # ---- electrode design ----------------------------------------------------------------------
@@ -131,7 +155,7 @@ def surrogates() -> dict[str, GaussianProcessRegressor]:
 def surrogate_check() -> pd.DataFrame:
     """Error of the fast model against the simulator. Says nothing about real cells.
 
-    10-fold on the sweep, then on the 14 edge designs with a model that has seen only the sweep.
+    10-fold on the sweep, then on the 16 edge designs with a model that has seen only the sweep.
     """
     d = load_sweep().query("status == 'ok'")
     edge = load_runs().iloc[len(load_sweep()):].query("status == 'ok'")
@@ -194,15 +218,19 @@ def payload() -> dict:
             "init": float(gb.init_.constant_.ravel()[0]), "rate": gb.learning_rate, "trees": trees,
             "spread": formation_spread(), "sd": x.std(axis=0).tolist(),
             "recipes": r[SETTINGS + ["cycle_life", "cells"]].round(5).to_numpy().tolist(),
+            "time": time_model().tolist(), "slow": factory.SLOW_HOURS, "limit": distance_limit(),
+            "suggested": pd.read_csv(RESULTS / "formation_frontier.csv")[
+                [*SETTINGS, "cycle_life", "total"]].to_numpy().tolist(),
+            "one_c_amp": ONE_C_AMP, "pick_gain": pick_gain(),
             "error": [float(folds.median()), float(folds.max())],
         },
         "design": {
             "inputs": [{"key": k, "label": DESIGN_LABELS[k][0], "unit": DESIGN_LABELS[k][1],
-                        "min": v[1], "max": v[2], "step": 0.01 if v[2] < 3 else 0.05, "value": v[0]}
+                        "min": v[1], "max": v[2], "step": 0.01 if v[2] < 3 else 1 if k == "temp_c" else 0.05, "value": v[0]}
                        for k, v in INPUTS.items()],
             "x": _unit(runs.query("status == 'ok'")[list(INPUTS)]).round(8).tolist(), "gps": gps,
             "failed": _unit(runs.query("status != 'ok'")[list(INPUTS)]).round(4).tolist(),
-            "count": len(runs),
+            "count": len(runs), "checkpoints": list(CHECKPOINTS),
         },
     }
 
@@ -237,11 +265,14 @@ def main() -> None:
             p = predict_formation(given)
             near = nearest_recipe({**formation_defaults(), **given})
             print(f"Predicted cycle life: {p['cycle_life']:.0f} (90% range {p['low']:.0f} to {p['high']:.0f})")
+            print(f"Factory time: about {p['equipment_h']:.0f} h on equipment, {p['total_h']:.0f} h with the rest")
+            print(f"Similar recipes tested: {p['similar']} of 62"
+                  + (". Few similar cells were tested, so the range is widened." if p["stretch"] > 1 else ""))
             print(f"Closest recipe actually tested: {near['cycle_life']:.0f} cycles on average ({near['cells']:.0f} cells)")
             print("Based on measured NMC532/graphite pouch cells.")
         else:
             p, base = predict_design(given), predict_design({})
-            print("Relative to the reference cell, over 100 simulated cycles:")
+            print(f"Relative to the reference cell, over {CYCLES} simulated cycles:")
             for o, (label, _) in DESIGN_OUTPUTS.items():
                 print(f"  {label:32s} {p[o] / base[o]:.2f}x")
             print("Simulated trends, not validated against real cells. Not a cycle life.")

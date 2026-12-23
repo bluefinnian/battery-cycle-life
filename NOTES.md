@@ -294,3 +294,61 @@ Lesson: with one feature reading one sensor, a range check at load time would ha
   After that it is within 5% at every end, but it has seen those points, so 10% is the fair figure.
 - **Tool page.** Its JavaScript was compared with Python at 122 formation settings and 61 designs;
   the largest relative difference was 0.002%.
+
+## Third round: choices fixed before running (2026-12-22)
+
+**Formation time.** Protocol, from the archive's parameter table: step 1 current to the switch voltage,
+step 2 current to 4.4 V, 1 h hold, discharge at 0.2C, then n extra 0.2C cycles, then the rest.
+Charging time is measured for all 178 cells, so it is estimated as Q1/I1 + Q2/I2, with the charge
+split Q1, Q2 linear in switch voltage, fitted to relative error and checked on held-out recipes in
+the same five folds. Discharge and extra cycles are computed from 0.25 Ah at 0.048 A (5.2 h each way).
+I assume the extra cycles have no hold. The 24 h wetting step is the same for every cell and left out.
+Equipment time is charge, hold and cycles. Total time adds the rest.
+
+**Suggested recipes.** For a total time limit, the tool suggests the recipe with the longest predicted life among
+20,000 random candidates (seed 42). Extra cycles, temperature and rest use only tested levels, and
+candidates past the distance limit below are dropped. The best *tested* recipe within the same time
+is always shown beside it. Choosing the best of many predictions is optimistic, so the check is: in each outer fold, do
+the three held-out recipes predicted best really live longer than the fold average?
+
+**Reliability.** Distance is measured to the nearest tested recipe, in the model's standardized inputs.
+The 62 recipes are spread evenly: random slider positions sit at a median distance of 1.38, closer
+than the recipes are to each other (1.58), so most slider positions are not a stretch. A warning
+appears past the 90th percentile of held-out-to-training distances, beyond which the published error was never tested.
+Two measures could justify wider ranges: that distance, and the average held-out error of the five
+nearest recipes from other folds. Each is tested over the 62 recipes with a one-sided Spearman test at 0.05. A measure that
+passes sets the width. If neither passes, the width stays constant and grows in proportion
+to distance only past the warning limit, as a precaution rather than a finding.
+
+**Longer simulations with temperature.** Same model, inputs, ranges and seed, plus cell temperature
+(10 to 45 C, reference 25 C, held constant), for 500 cycles with fade recorded every 100. 97 designs and
+16 range ends. Diffusion, reaction rates, electrolyte and SEI growth respond to temperature in this
+parameter set. Plating and stripping rates do not, so cold plating is probably understated.
+Check: the reference at 100 cycles must repeat the earlier 0.3761% fade.
+
+**Correction to the time estimate.** The measured charging time already includes the 1 h hold (the last
+voltage step takes that hour), so adding it again was wrong: fast recipes came out up to 58% too
+short. The fit now has a constant for the hold instead. Median error went from 14.9% to 5.1%.
+
+**Correction to the suggestion search.** 20,000 random candidates were too few for six settings: they
+missed the region of the best tested recipe, which the model rates highly. The search now
+covers a full grid (24 x 24 currents, 11 voltages, every tested level of the rest).
+
+**Reliability result.** Neither measure passed (distance: rank correlation 0.00; neighbors' error: -0.23), so
+errors show no pattern that would justify wider ranges by region. The range stays constant and
+widens only past the distance limit, which about 3% of random slider positions exceed.
+**Recipe picks.** In all five folds the three held-out recipes predicted best outlived the fold average, by 29%
+overall, and came close to the best three possible.
+
+The full grid's favorite is untested: both steps fast at 55 C, 6.5 h in total, 1,272 cycles predicted with two similar
+recipes behind it. The tool therefore labels these as experiments worth running, not
+recommendations, and always shows the best tested recipe beside them. Steps adding under 1% are dropped.
+
+**Longer simulations, result (2026-12-22).** 113 of 113 finished in 3 h 7 min with five workers. The reference repeats
+0.3761% at 100 cycles. The fast model's median error at 500 cycles is 2.3% (7.6% at worst at the range ends, before
+those runs were added to its fit). Largest effects: negative particle radius 10 um 3.3x, 10 C 2.7x, positive radius 8 um 1.5x.
+45 C came out at 0.66x: SEI growth 1.7x, but plating and active-material loss fell by about three quarters. Real cells
+usually age faster when hot. The model has no electrolyte breakdown or positive-electrode side reactions and the cells
+never rest, so the page, report and README all warn against reading this as "hot is better".
+**Clean rebuild.** A clean copy with only the raw data rebuilt every results table identically in 2 min 22 s, reading the saved
+simulations. The numbers inside the tool page differ by under 1e-6 (optimizer rounding). 37 tests pass in both copies.

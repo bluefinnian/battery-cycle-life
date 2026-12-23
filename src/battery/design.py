@@ -93,8 +93,10 @@ def cell_parameters(design: dict):
     return p
 
 
-def simulate(design: dict, cycles: int = CYCLES) -> dict:
+def simulate(design: dict, cycles: int = CYCLES, changes: dict | None = None) -> dict:
     """Cycle one design and compare its state after cycle 2 with its state at each checkpoint.
+
+    changes: model parameters to replace, for checking how much the aging rates matter.
 
     The cell is held at one temperature. A design that stops early keeps the checkpoints it reached.
 
@@ -106,6 +108,7 @@ def simulate(design: dict, cycles: int = CYCLES) -> dict:
     pybamm.set_logging_level("ERROR")
     d = {**REFERENCE, **design}
     p = cell_parameters(d)
+    p.update(changes or {})
     step = ("Discharge at 1C until 2.5 V", f"Charge at {d['charge_c']:.4f}C until 4.2 V", "Hold at 4.2 V until C/20")
     area = p["Electrode height [m]"] * p["Electrode width [m]"]
     stack = p["Negative electrode thickness [m]"] + p["Positive electrode thickness [m]"] + p["Separator thickness [m]"]

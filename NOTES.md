@@ -428,3 +428,22 @@ which adds to that error by an unknown amount. The SEI limit (pore blocking) sto
 **Consequence, as written beforehand:** the tool keeps the published settings and the 113 simulations are not rerun. No third attempt.
 **Correction.** The README said real cells usually age faster when hot. In this data that depends on the test: with full charges, 40 C was level with 25 C early and worse later
 (standard cycling) or worse throughout (drive cycle); near full charge it was slightly better. The wording is changed everywhere.
+
+## Fifth round: anchoring the tool to measured losses (2026-12-23, written before the runs below)
+
+**Why.** Retuning the physics failed, so the tool still showed losses about 13 times too small. The one approach that met the 3-point
+level in the fourth round's blind test was the plain baseline: reuse the measured loss of real cells at the same temperature and
+charge moved. The tool will now start from those measurements and use the simulator only to compare one design with another.
+**Loss model.** Average measured loss of Experiment 5 (0-100% charge, 0.3C charge, 1C discharge, 8 cells) against cycles, at average surface
+temperatures of 16.6, 28.2 and 41.8 C, linear in between. No estimate outside those temperatures.
+**Design effect.** r = simulated loss at 500 cycles of the design over that of the reference electrode charged at 0.5C (the lowest rate simulated;
+the real cells had 0.3C), both at the chosen temperature. A design is treated as aging r times faster: its loss after N cycles is the measured
+loss after r x N cycles. This cannot exceed what was measured. Past 1,170 cycles the tool says "more than" instead of extrapolating.
+So the effect of temperature is measured, and the effects of electrode design and charge rate stay simulated and unchecked.
+**Checks.** (1) Each Experiment 5 cell predicted from the others at its temperature. (2) The 25 C cells predicted from the 10 and 40 C ones.
+(3) Experiment 4, already scored in the fourth round: this is that baseline, so it is not a new blind test.
+**Do the design effects depend on the simulator's settings?** Reference and both ends of the seven inputs other than temperature are simulated again at
+25 C with the fourth round's tuned rates. This is a sensitivity check, not another tuning attempt. An effect counts as robust if both settings
+agree on its direction (or both are within 10% of no effect) and their ratios differ by less than 1.5 times. The tool names any input that fails.
+**Still sealed:** the losses in Experiment 2.2 (70-85% charge, 6 cells). Only its cycle, throughput and temperature columns were read. It is kept
+for a future physics model, since the tool makes no claim about partial charging.

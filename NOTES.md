@@ -352,3 +352,58 @@ usually age faster when hot. The model has no electrolyte breakdown or positive-
 never rest, so the page, report and README all warn against reading this as "hot is better".
 **Clean rebuild.** A clean copy with only the raw data rebuilt every results table identically in 2 min 22 s, reading the saved
 simulations. The numbers inside the tool page differ by under 1e-6 (optimizer rounding). 37 tests pass in both copies.
+
+## Fourth round: calibrating the simulator to real cells (2026-12-22, written before any tuning)
+
+**Why.** With published settings the reference cell loses 1.3% in 500 cycles and ages more slowly when hot. Measured data exists for
+the same cell type (LG M50T): Kirkaldy et al., J. Power Sources 603, 234185 (2024), Zenodo 10637534, CC BY 4.0. Only the
+summary tables are used (4.4 MB of 49 GB, read out of the archives by range request).
+
+**Seen before these rules:** all of Experiment 5 (0-100% charge, 0.3C charge, 1C discharge, 8 cells). Average capacity lost after
+468 cycles was 16.7 / 12.3 / 12.7% at 10 / 25 / 40 C, and after 1,170 cycles 24.2 / 18.7 / 22.9%. So heat barely matters early and
+hurts later. A paper's remark that this cell type fades fastest at 10, then 40, then 25 C was also seen.
+**Not opened:** results of Experiments 1, 2.2, 3 and 4.
+
+**Tuning data:** Experiment 5 only, average of the cells at each temperature, at 234, 468, 780 and 1,170 cycles: capacity lost (C/10
+at 25 C), lithium lost, and active material lost in each electrode, all in percentage points and equally weighted.
+**Tuned:** eight numbers shared by all temperatures. Rates at 25 C and activation energies (0 to 150 kJ/mol) for SEI
+growth, plating, and active-material loss in each electrode. Nothing else changes; the stress exponent stays at 2. If the fit is poor,
+the misfit is reported and no parameters are added. Cells run at their measured average surface temperature
+(16.6 / 28.2 / 41.8 C), because they were cooled at the base and warmed themselves.
+**Method:** simulations spread over the rates at each temperature, a fast model of their results, then up to four rounds of
+simulating the predicted best fit and refitting.
+
+**Blind test, primary:** Experiment 4 (0-100%, drive-cycle discharge, 8 cells). The drive profile is not in the summary tables, so
+it is run as a constant current at the average discharge rate, worked out from the dates and throughput of the first block only. Pass if, over
+the three temperatures at 234, 468 and 702 cycles, the mean absolute error in capacity lost is at most 3 points and
+smaller than the published settings give, and if the model puts 10 C as the worst of the three at 702 cycles, as the paper's remark implies.
+Also reported, without deciding the pass: whether 40 against 25 C has the right sign, and a simple baseline that
+copies Experiment 5's loss at the same throughput and temperature.
+**Blind test, harder:** Experiments 1 (0-30%) and 3 (85-100%). Reported whatever they show. The model has one blended
+graphite-silicon material, and silicon dominates at low charge, so Experiment 1 may well fail. Experiment 2.2 is left out
+because its protocol is not described where I could read it.
+**Consequence:** if the primary test passes, the 113 design simulations are rerun with the tuned settings. If it fails, the tool keeps the published
+settings and the failure is reported. Each blind test is run once.
+**Blind-test inputs (still no results opened).** First-block dates give 9.6 h per drive cycle against 4.8 h for standard cycling.
+The charge is the same and a 1C discharge takes about 0.95 h, so the drive discharge lasts about 5.75 h for 4.7 Ah: 0.16C on
+average. It has regeneration and peaks that a constant current leaves out. First-block temperatures: 16.3 / 28.7 / 40.6 C, used for the blind runs.
+Reading those dates also showed the first block's throughput, which is not used. Experiment 1: 1C to 2.5 V, then 1 h at 0.3C, compared
+at 1,028 and 2,570 cycles. Experiment 3: 1C for 9 min, then 0.3C to 4.2 V (assumed no hold), compared at 1,030 and 5,150 cycles.
+
+**First tuning attempt failed (2026-12-23). Amendment written before the second attempt, with the blind results still unopened.**
+- What happened: none of the four rounds gave settings that reached 1,170 cycles at all three temperatures, so every round scored
+  infinity and the code kept the first by default. The blind predictions made from it are not a valid test and are replaced.
+- Why: fast SEI growth fills the negative electrode's pores. In a check of three failed cells the lowest porosity went from 0.25 to between
+  0.001 and 0.045 just before the solver stopped; the same settings at 28 and 42 C with pore blocking off ran to the end of the check
+  (350 cycles). Every tuning run with SEI growth above 143 / 194 / 255 times the published rate (10 / 25 / 40 C) died, and every run
+  below 102 / 144 / 149 times finished. The fast model learned only from checkpoints that were reached, so it kept proposing cells that die.
+- The one repair: the SEI search range now stops midway between the two (120 / 165 / 195 times), a new spread of runs fills that range,
+  leaving it is penalized ten times harder, and settings are only accepted if all three temperatures finish. If none do, tuning has failed.
+- Unchanged: tuning data, the eight tuned numbers, pore blocking (it stays on), four rounds, the blind tests and the pass rule.
+- Made explicit: a tuned cell that dies before a blind checkpoint counts as a failed primary test. There is no third attempt.
+
+**Second attempt (2026-12-23, written before opening the blind results).** All four rounds finished at every temperature. Typical miss on the tuning
+cells: 4.94, 4.89, 4.80, 4.77 points; the last is used. The shape is wrong: real cells lose much of their capacity early and then slow
+down, while the tuned cell starts too slowly (25 C: 4.4% against 9.0% at 234 cycles, 20.2% against 18.7% at 1,170). Active-material loss is the
+reason, since the model makes it nearly linear in cycles. SEI growth came out almost independent of temperature and plating's activation energy
+sits on its 150 kJ/mol limit, so neither should be read as a physical value. Predictions for the blind conditions are committed before scoring.

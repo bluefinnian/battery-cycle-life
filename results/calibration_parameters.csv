@@ -1,0 +1,9 @@
+parameter,value
+sei_log10_factor_25c,1.396021531093882
+plating_log10_factor_25c,0.07534042488761451
+lam_neg_log10_factor_25c,1.1321284283459028
+lam_pos_log10_factor_25c,1.4510793776852717
+sei_kj_per_mol,0.1814633643206543
+plating_kj_per_mol,149.99990079356462
+lam_neg_kj_per_mol,53.98326197580792
+lam_pos_kj_per_mol,41.94222285392538
